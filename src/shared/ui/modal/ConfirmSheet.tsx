@@ -30,12 +30,12 @@ export default function ConfirmSheet({
     <Sheet open={open} onOpenChange={onOpenChange} title={title}>
       <p className="text-muted">{message}</p>
       <div className="mt-6 grid grid-cols-2 gap-3">
-        <Button type="button" variant="secondary" size="lg" onClick={() => onOpenChange(false)}>
+        <Button type="button" variant="secondary" size="md" onClick={() => onOpenChange(false)}>
           Cancel
         </Button>
         <Button
           type="button"
-          size="lg"
+          size="md"
           disabled={busy}
           onClick={() => void onConfirm()}
           className={tone === "danger" ? "bg-danger text-ink hover:bg-danger/85 disabled:bg-danger/60" : undefined}

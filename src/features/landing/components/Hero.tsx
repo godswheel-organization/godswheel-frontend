@@ -11,6 +11,9 @@ interface HeroProps {
   featuredSermon?: Sermon;
 }
 
+// The large buttons, a little shorter and smaller on phones.
+const PHONE_SIZE = "py-4 text-[0.9375rem] sm:py-4 sm:text-base";
+
 export default function Hero({ featuredSermon }: HeroProps) {
   return (
     <section aria-labelledby="hero-title" className="relative overflow-hidden">
@@ -21,17 +24,17 @@ export default function Hero({ featuredSermon }: HeroProps) {
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-500">{HERO_COPY.eyebrow}</p>
           <h1
             id="hero-title"
-            className="mt-4 font-serif text-[2.5rem] leading-[1.1] text-foreground sm:text-6xl lg:text-7xl"
+            className="mt-4 font-serif text-[2.125rem] leading-[1.1] text-foreground sm:text-6xl lg:text-7xl"
           >
             {HERO_COPY.title}
           </h1>
-          <p className="mt-5 max-w-lg text-lg text-muted">{HERO_COPY.description}</p>
+          <p className="mt-5 max-w-lg text-base text-muted sm:text-lg">{HERO_COPY.description}</p>
 
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <Button href={ROUTES.sermons} size="lg" endIcon={<ArrowRight className="size-5" />}>
+            <Button href={ROUTES.sermons} size="lg" className={PHONE_SIZE} endIcon={<ArrowRight className="size-5" />}>
               {HERO_COPY.primaryCta}
             </Button>
-            <Button href={ROUTES.signUp} size="lg" variant="secondary">
+            <Button href={ROUTES.signUp} size="lg" variant="secondary" className={PHONE_SIZE}>
               {HERO_COPY.secondaryCta}
             </Button>
           </div>
