@@ -121,7 +121,7 @@ export default function SignUpForm({ defaultValues, onSignedUp }: SignUpFormProp
         {...register("termsAccepted")}
       />
 
-      <Button type="submit" size="lg" disabled={isSubmitting} className="mt-1 w-full">
+      <Button type="submit" size="lg" disabled={isSubmitting} className="mt-1 w-full py-3 text-[0.9375rem] sm:py-4 sm:text-base">
         {isSubmitting ? "Creating account…" : "Create account"}
       </Button>
     </form>

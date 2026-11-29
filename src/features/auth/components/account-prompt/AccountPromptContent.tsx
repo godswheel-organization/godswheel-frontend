@@ -39,10 +39,10 @@ export default function AccountPromptContent({
       <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted">{body}</p>
 
       <div className="mt-6 flex w-full flex-col gap-3">
-        <Button href={withReturn(ROUTES.signUp)} size="lg" className="w-full" onClick={onNavigate}>
+        <Button href={withReturn(ROUTES.signUp)} size="lg" className="w-full py-3 text-[0.9375rem] sm:py-4 sm:text-base" onClick={onNavigate}>
           Create account
         </Button>
-        <Button href={withReturn(ROUTES.signIn)} variant="secondary" size="lg" className="w-full" onClick={onNavigate}>
+        <Button href={withReturn(ROUTES.signIn)} variant="secondary" size="lg" className="w-full py-3 text-[0.9375rem] sm:py-4 sm:text-base" onClick={onNavigate}>
           Sign in
         </Button>
       </div>

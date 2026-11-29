@@ -93,7 +93,7 @@ function ChangePasswordForm() {
         {...register("newPassword")}
       />
 
-      <Button type="submit" size="lg" disabled={isSubmitting} className="mt-1 w-full">
+      <Button type="submit" size="lg" disabled={isSubmitting} className="mt-1 w-full py-3 text-[0.9375rem] sm:py-4 sm:text-base">
         {isSubmitting ? "Updating…" : "Update password"}
       </Button>
 

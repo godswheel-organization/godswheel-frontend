@@ -80,7 +80,7 @@ export default function SignUpSuccess({ email, signInHref, onUseDifferentEmail }
         )}
       </ol>
 
-      <Button href={signInHref} size="lg" className="mt-8 w-full">
+      <Button href={signInHref} size="lg" className="mt-8 w-full py-3 text-[0.9375rem] sm:py-4 sm:text-base">
         Go to sign in
       </Button>
 
