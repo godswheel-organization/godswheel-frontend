@@ -12,10 +12,10 @@ export default function ForYourListening({ sermons }: ForYourListeningProps) {
   return (
     <section aria-labelledby="for-you-title">
       <div className="flex items-center justify-between gap-4">
-        <h2 id="for-you-title" className="text-xl font-semibold text-foreground">
+        <h2 id="for-you-title" className="text-base font-semibold text-foreground sm:text-xl">
           {HOME_COPY.forYourListening}
         </h2>
-        <Link href={ROUTES.sermons} className="text-base text-foreground underline underline-offset-4 transition hover:text-brand-300">
+        <Link href={ROUTES.sermons} className="text-xs sm:text-base text-foreground underline underline-offset-4 transition hover:text-brand-300">
           {HOME_COPY.seeAll}
         </Link>
       </div>

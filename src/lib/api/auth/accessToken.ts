@@ -6,6 +6,8 @@
 // stay signed in until they sign out themselves. Page script can read localStorage, which is why the strict
 // Content Security Policy in proxy.ts (no inline or third-party script) matters.
 
+import { env } from "@/lib/env";
+
 export interface SessionIdentity {
   id: string;
   fullName: string;
@@ -52,8 +54,27 @@ function readSession(): StoredSession | null {
   }
 }
 
+// A cookie that only says "signed in on this browser" (no token, nothing secret), so pages rendered on the server
+// (which can't read localStorage) can show the signed-in version straight away, e.g. the landing page's
+// "Get started". Browsers keep a cookie at most about 400 days; it's renewed on every visit (syncSessionHint).
+const HINT_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
+
+function writeSessionHint(signedIn: boolean) {
+  if (typeof document === "undefined") return;
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  const name = env.NEXT_PUBLIC_SESSION_COOKIE_NAME;
+  document.cookie = signedIn
+    ? `${name}=1; Path=/; Max-Age=${HINT_MAX_AGE_SECONDS}; SameSite=Lax${secure}`
+    : `${name}=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
+}
+
+// Brings the hint cookie in line with the saved session: sessions saved before the cookie existed, or a cookie
+// cleared on its own.
+export const syncSessionHint = () => writeSessionHint(readSession() !== null);
+
 function writeSession(session: StoredSession | null) {
   fallback = session;
+  writeSessionHint(session !== null);
   try {
     if (session) localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
     else localStorage.removeItem(SESSION_STORAGE_KEY);

@@ -22,6 +22,9 @@ interface FilterSheetProps {
   onApply: (filters: SheetFilters) => void;
 }
 
+// The large buttons, a little shorter and smaller on phones.
+const PHONE_SIZE = "py-3 text-[0.9375rem] sm:py-4 sm:text-base";
+
 export default function FilterSheet({ open, onOpenChange, filters, onApply }: FilterSheetProps) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange} title="Filter by">
@@ -77,10 +80,10 @@ function FilterForm({ initial, onApply }: { initial: SheetFilters; onApply: (fil
       />
 
       <div className="mt-5 grid grid-cols-2 gap-3">
-        <Button type="button" variant="secondary" size="lg" onClick={() => onApply(NO_SHEET_FILTERS)}>
+        <Button type="button" variant="secondary" size="lg" className={PHONE_SIZE} onClick={() => onApply(NO_SHEET_FILTERS)}>
           Reset
         </Button>
-        <Button type="submit" size="lg">
+        <Button type="submit" size="lg" className={PHONE_SIZE}>
           Apply
         </Button>
       </div>

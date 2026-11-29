@@ -23,6 +23,8 @@ export const HERO_COPY = {
   description: "Sermons by speaker, title or scripture — ready whenever you need them.",
   primaryCta: "Browse sermons",
   secondaryCta: "Create account",
+  // The second button for someone already signed in: back into the app.
+  signedInCta: "Get started",
   note: "No account needed to start listening.",
 };
 
@@ -87,4 +89,10 @@ export const CLOSING_COPY = {
   description: "Create a free account to save sermons and come back to them anytime.",
   primaryCta: "Create free account",
   secondaryCta: "Sign in",
+  // For someone already signed in.
+  signedIn: {
+    description: "Pick up where you left off, or find something new to listen to.",
+    primaryCta: "Get started",
+    secondaryCta: "Your library",
+  },
 };

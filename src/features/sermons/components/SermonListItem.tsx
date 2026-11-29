@@ -35,7 +35,7 @@ export default function SermonListItem({ sermon, action, meta }: SermonListItemP
       <SermonArtwork category={primaryCategory(sermon)?.slug} className="size-16 shrink-0 sm:size-20" iconClassName="size-6" />
 
       <div className="min-w-0 flex-1">
-        <h3 className={cn("text-base font-semibold", isCurrent ? "text-brand-500" : "text-foreground")}>
+        <h3 className={cn("text-[0.9375rem] font-semibold sm:text-base", isCurrent ? "text-brand-500" : "text-foreground")}>
           <Link
             href={ROUTES.sermon(sermon.id)}
             className="block max-w-full truncate after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-brand-500"
@@ -43,11 +43,11 @@ export default function SermonListItem({ sermon, action, meta }: SermonListItemP
             {sermon.title}
           </Link>
         </h3>
-        <p className="truncate text-sm text-muted">
+        <p className="truncate text-[0.8125rem] text-muted sm:text-sm">
           {sermon.preacher}
           {isCurrent && <span className="sr-only"> (now playing)</span>}
         </p>
-        <p className="truncate text-sm text-gray-400">{meta ?? formatSermonMeta(sermon)}</p>
+        <p className="truncate text-[0.8125rem] text-gray-400 sm:text-sm">{meta ?? formatSermonMeta(sermon)}</p>
       </div>
 
       <div className="relative z-10">{action ?? <SaveSermonButton sermon={sermon} />}</div>

@@ -22,12 +22,12 @@ export default function SelectField({ id, label, options, className, ...selectPr
         className
       )}
     >
-      <label htmlFor={id} className="pointer-events-none absolute left-4 top-2 text-xs text-muted">
+      <label htmlFor={id} className="pointer-events-none absolute left-4 top-1.5 text-xs text-muted sm:top-2">
         {label}
       </label>
       <select
         id={id}
-        className="block w-full cursor-pointer appearance-none rounded-xl border-0 bg-transparent bg-none pb-2.5 pl-4 pr-11 pt-7 text-base text-foreground focus:outline-none focus:ring-0 [&>option]:bg-surface"
+        className="block w-full cursor-pointer appearance-none rounded-xl border-0 bg-transparent bg-none pb-2 pl-4 pr-11 pt-6 text-base sm:pb-2.5 sm:pt-7 text-foreground focus:outline-none focus:ring-0 [&>option]:bg-surface"
         {...selectProps}
       >
         {options.map((option) => (

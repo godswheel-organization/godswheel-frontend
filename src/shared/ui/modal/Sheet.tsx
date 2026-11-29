@@ -36,7 +36,7 @@ export default function Sheet({ open, onOpenChange, title, subtitle, children }:
           <div className={cn("flex items-start justify-between gap-4", ownHeading && "absolute right-4 top-4 md:right-5 md:top-5")}>
             {!ownHeading && (
               <div>
-                <Dialog.Title className="font-serif text-2xl text-foreground">{title}</Dialog.Title>
+                <Dialog.Title className="font-serif text-xl text-foreground sm:text-2xl">{title}</Dialog.Title>
                 {subtitle && <p className="mt-1.5 text-sm text-muted">{subtitle}</p>}
               </div>
             )}

@@ -156,7 +156,7 @@ function SignOutButton() {
     setConfirmEverywhereOpen(false);
     clearUserData(dispatch);
     toast.success("Signed out on all your devices");
-    router.replace(ROUTES.home);
+    router.replace(ROUTES.landing);
   };
 
   const handleSignOut = async () => {
@@ -167,7 +167,8 @@ function SignOutButton() {
     setConfirmOpen(false);
     clearUserData(dispatch);
     toast.success("Signed out");
-    router.replace(ROUTES.home);
+    // Back to the landing page, the signed-out front door.
+    router.replace(ROUTES.landing);
   };
 
   return (
