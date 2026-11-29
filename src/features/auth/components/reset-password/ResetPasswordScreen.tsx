@@ -44,7 +44,7 @@ export default function ResetPasswordScreen() {
         </StatusIcon>
         <Heading ref={headingRef}>Password updated</Heading>
         <p className="mt-3 text-muted">Your new password is set. Sign in with it to pick up where you left off.</p>
-        <Button href={ROUTES.signIn} size="lg" className="mt-8 w-full">
+        <Button href={ROUTES.signIn} size="lg" className="mt-8 w-full py-3 text-[0.9375rem] sm:py-4 sm:text-base">
           Sign in
         </Button>
       </div>
@@ -63,7 +63,7 @@ export default function ResetPasswordScreen() {
             ? "The link is incomplete. Open it straight from the email, or request a new one."
             : "It may have expired or already been used. Request a new link and we'll email it to you."}
         </p>
-        <Button href={ROUTES.forgotPassword} size="lg" className="mt-8 w-full">
+        <Button href={ROUTES.forgotPassword} size="lg" className="mt-8 w-full py-3 text-[0.9375rem] sm:py-4 sm:text-base">
           Request a new link
         </Button>
         <Link href={ROUTES.signIn} className={`mt-5 self-center ${linkClasses}`}>
@@ -138,7 +138,7 @@ function ResetPasswordForm({ token, onDone, onLinkInvalid }: ResetPasswordFormPr
         {...register("password")}
       />
 
-      <Button type="submit" size="lg" disabled={isSubmitting} className="mt-1 w-full">
+      <Button type="submit" size="lg" disabled={isSubmitting} className="mt-1 w-full py-3 text-[0.9375rem] sm:py-4 sm:text-base">
         {isSubmitting ? "Updating…" : "Update password"}
       </Button>
 

@@ -99,10 +99,10 @@ export default function VerifyEmailScreen() {
           Welcome to GodsWheel{outcome.session.firstName ? `, ${outcome.session.firstName}` : ""}. Your account is active and
           you&rsquo;re signed in.
         </p>
-        <Button href={ROUTES.home} size="lg" className="mt-8 w-full">
+        <Button href={ROUTES.home} size="lg" className="mt-8 w-full py-3 text-[0.9375rem] sm:py-4 sm:text-base">
           Start listening
         </Button>
-        <Button href={ROUTES.library} variant="secondary" size="lg" className="mt-3 w-full">
+        <Button href={ROUTES.library} variant="secondary" size="lg" className="mt-3 w-full py-3 text-[0.9375rem] sm:py-4 sm:text-base">
           Go to your library
         </Button>
       </div>
@@ -123,7 +123,7 @@ export default function VerifyEmailScreen() {
       </p>
 
       {failed && (
-        <Button type="button" size="lg" onClick={retry} className="mt-6 w-full">
+        <Button type="button" size="lg" onClick={retry} className="mt-6 w-full py-3 text-[0.9375rem] sm:py-4 sm:text-base">
           Try again
         </Button>
       )}
@@ -135,7 +135,7 @@ export default function VerifyEmailScreen() {
         <ResendVerificationForm className="mt-4" />
       </section>
 
-      <Button href={ROUTES.signIn} variant={failed ? "secondary" : "primary"} size="lg" className="mt-6 w-full">
+      <Button href={ROUTES.signIn} variant={failed ? "secondary" : "primary"} size="lg" className="mt-6 w-full py-3 text-[0.9375rem] sm:py-4 sm:text-base">
         Go to sign in
       </Button>
     </div>

@@ -82,7 +82,7 @@ export default function SignInForm() {
         Forgot password?
       </Link>
 
-      <Button type="submit" size="lg" disabled={isSubmitting} className="mt-1 w-full">
+      <Button type="submit" size="lg" disabled={isSubmitting} className="mt-1 w-full py-3 text-[0.9375rem] sm:py-4 sm:text-base">
         {isSubmitting ? "Signing in…" : "Sign in"}
       </Button>
     </form>

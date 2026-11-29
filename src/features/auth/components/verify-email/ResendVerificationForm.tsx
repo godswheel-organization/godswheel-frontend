@@ -65,7 +65,7 @@ export default function ResendVerificationForm({ className }: { className?: stri
         error={errors.email?.message}
         {...register("email")}
       />
-      <Button type="submit" variant="secondary" size="lg" disabled={isSubmitting} className="w-full">
+      <Button type="submit" variant="secondary" size="lg" disabled={isSubmitting} className="w-full py-3 text-[0.9375rem] sm:py-4 sm:text-base">
         {isSubmitting ? "Sending…" : "Send a new link"}
       </Button>
     </form>

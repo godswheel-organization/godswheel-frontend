@@ -56,7 +56,7 @@ export default function ForgotPasswordForm() {
             sent it a link to reset your password. It can take a few minutes to arrive.
           </p>
         </div>
-        <Button href={ROUTES.signIn} size="lg" className="w-full">
+        <Button href={ROUTES.signIn} size="lg" className="w-full py-3 text-[0.9375rem] sm:py-4 sm:text-base">
           Back to sign in
         </Button>
         <button
@@ -88,7 +88,7 @@ export default function ForgotPasswordForm() {
         {...register("email")}
       />
 
-      <Button type="submit" size="lg" disabled={isSubmitting} className="mt-1 w-full">
+      <Button type="submit" size="lg" disabled={isSubmitting} className="mt-1 w-full py-3 text-[0.9375rem] sm:py-4 sm:text-base">
         {isSubmitting ? "Sending…" : "Send reset link"}
       </Button>
 
