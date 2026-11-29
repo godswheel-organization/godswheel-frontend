@@ -45,8 +45,13 @@ export default function SermonDetail({ sermon }: SermonDetailProps) {
           <p className="mt-2 text-sm text-muted">{formatSermonMeta(sermon, { withDate: true })}</p>
 
           <div className="mt-6 flex items-center gap-3 md:max-w-md">
-            <SermonPlayButton sermon={sermon} className="flex-1" />
-            <SaveSermonButton sermon={sermon} className="size-14 rounded-2xl border border-border hover:bg-surface" />
+            {/* A little smaller on phones: 48px tall, the full 56px from sm up. */}
+            <SermonPlayButton sermon={sermon} className="flex-1 rounded-xl py-3 sm:rounded-2xl sm:py-4" />
+            <SaveSermonButton
+              sermon={sermon}
+              className="size-12 rounded-xl border border-border hover:bg-surface sm:size-14 sm:rounded-2xl"
+              iconClassName="size-5 sm:size-6"
+            />
           </div>
 
           {sermon.description && (
@@ -54,7 +59,7 @@ export default function SermonDetail({ sermon }: SermonDetailProps) {
               <h2 id="description-title" className="text-xl font-semibold text-foreground">
                 Description
               </h2>
-              <p className="mt-3 max-w-prose leading-relaxed text-muted">{sermon.description}</p>
+              <p className="mt-3 max-w-prose text-[0.9375rem] leading-relaxed text-muted sm:text-base">{sermon.description}</p>
             </section>
           )}
 

@@ -172,7 +172,7 @@ function SignOutButton() {
 
   return (
     <>
-      <Button type="button" variant="secondary" size="lg" onClick={() => setConfirmOpen(true)} className="w-full">
+      <Button type="button" variant="secondary" size="lg" onClick={() => setConfirmOpen(true)} className="w-full py-3 text-[0.9375rem] sm:py-4 sm:text-base">
         Sign out
       </Button>
       <ConfirmSheet
