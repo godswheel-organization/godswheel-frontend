@@ -8,10 +8,11 @@ import { useToggleSave } from "../hooks/useToggleSave";
 interface SaveSermonButtonProps {
   sermon: Sermon;
   className?: string;
+  iconClassName?: string;
 }
 
 // The bookmark icon button. Guests get the "Create an account to save sermons" prompt.
-export default function SaveSermonButton({ sermon, className }: SaveSermonButtonProps) {
+export default function SaveSermonButton({ sermon, className, iconClassName }: SaveSermonButtonProps) {
   const { saved, toggle, busy } = useToggleSave(sermon);
   const Icon = saved ? BookmarkCheck : Bookmark;
 
@@ -28,7 +29,7 @@ export default function SaveSermonButton({ sermon, className }: SaveSermonButton
         className
       )}
     >
-      <Icon className={cn("size-6", saved && "fill-brand-500/20")} strokeWidth={1.75} aria-hidden />
+      <Icon className={cn("size-6", iconClassName, saved && "fill-brand-500/20")} strokeWidth={1.75} aria-hidden />
     </button>
   );
 }

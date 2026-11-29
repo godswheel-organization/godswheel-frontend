@@ -4,7 +4,7 @@ import Container from "@/shared/ui/container/Container";
 import { CLOSING_COPY } from "../content";
 
 // The large buttons, a little shorter and smaller on phones.
-const PHONE_SIZE = "py-4 text-[0.9375rem] sm:py-4 sm:text-base";
+const PHONE_SIZE = "py-3 text-[0.9375rem] sm:py-4 sm:text-base";
 
 export default function ClosingCta() {
   return (
