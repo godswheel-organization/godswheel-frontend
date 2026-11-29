@@ -9,7 +9,7 @@ import { HOME_COPY } from "../content";
 import { primaryCategory } from "@/features/sermons/lib/categories";
 
 // Two half-width buttons must each fit one line on a 360px phone.
-const PHONE_FIT = "whitespace-nowrap px-3 text-[0.9375rem] sm:px-7 sm:text-base";
+const PHONE_FIT = "whitespace-nowrap px-3 py-3 text-[0.9375rem] sm:px-7 sm:py-4 sm:text-base";
 
 interface FeaturedSermonCardProps {
   sermon: Sermon;

@@ -198,7 +198,7 @@ function SignOutButton() {
         onOpenChange={setConfirmEverywhereOpen}
         title="Sign out on all devices?"
         message="Every phone, tablet and browser signed in to your account will be signed out, this one included. Your library and notes stay in your account."
-        confirmLabel={isSigningOutEverywhere ? "Signing out…" : "Sign out everywhere"}
+        confirmLabel={isSigningOutEverywhere ? "Signing out…" : "Sign out"}
         onConfirm={handleSignOutEverywhere}
         busy={isSigningOutEverywhere}
         tone="default"

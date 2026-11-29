@@ -13,7 +13,7 @@ export default function ChipRow({ label, children, className }: ChipRowProps) {
     <div className={cn("relative", className)}>
       <ul
         aria-label={label}
-        className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto *:shrink-0 px-4 sm:-mx-6 sm:px-6 md:mx-0 md:flex-wrap md:overflow-visible md:px-0"
+        className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto *:shrink-0 px-4 sm:-mx-6 sm:px-6 md:mx-0 md:flex-wrap md:overflow-visible md:px-0"
       >
         {children}
       </ul>
