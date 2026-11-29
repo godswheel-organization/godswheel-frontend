@@ -30,7 +30,7 @@ export default async function TopicGrid() {
                     <span className="flex size-11 items-center justify-center rounded-xl bg-brand-500/10 text-brand-500 transition group-hover:bg-brand-500 group-hover:text-brand-950">
                       <Icon className="size-5" aria-hidden />
                     </span>
-                    <span className="font-medium text-foreground">{category.name}</span>
+                    <span className="text-[0.9375rem] font-medium text-foreground sm:text-base">{category.name}</span>
                   </Link>
                 </li>
               );

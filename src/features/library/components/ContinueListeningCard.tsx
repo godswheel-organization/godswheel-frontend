@@ -20,9 +20,9 @@ export default function ContinueListeningCard({ entry }: { entry: HistoryEntry }
       <div className="flex items-center gap-4">
         <SermonArtwork category={primaryCategory(sermon)?.slug} className="size-16 shrink-0 sm:size-20" iconClassName="size-6" />
         <div className="min-w-0 flex-1">
-          <h3 className="truncate font-semibold text-foreground">{sermon.title}</h3>
-          <p className="truncate text-sm text-muted">{sermon.preacher}</p>
-          <p className="text-sm text-gray-400">
+          <h3 className="truncate text-[0.9375rem] font-semibold text-foreground sm:text-base">{sermon.title}</h3>
+          <p className="truncate text-[0.8125rem] text-muted sm:text-sm">{sermon.preacher}</p>
+          <p className="text-[0.8125rem] text-gray-400 sm:text-sm">
             {formatPlaybackTime(positionSeconds)} of {formatPlaybackTime(durationOf(sermon))}
           </p>
         </div>

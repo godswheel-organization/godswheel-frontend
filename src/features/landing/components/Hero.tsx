@@ -4,17 +4,20 @@ import { ROUTES } from "@/lib/routes";
 import Button from "@/shared/ui/button/Button";
 import Container from "@/shared/ui/container/Container";
 import { HERO_COPY } from "../content";
+import HeroAccountButton from "./HeroAccountButton";
 import HeroPreview from "./HeroPreview";
 
 interface HeroProps {
   // The player still beside the copy; left out when no sermon could be loaded.
   featuredSermon?: Sermon;
+  // Whether the request carried the "signed in" cookie; the second button starts from it.
+  signedIn?: boolean;
 }
 
 // The large buttons, a little shorter and smaller on phones.
 const PHONE_SIZE = "py-3 text-[0.9375rem] sm:py-4 sm:text-base";
 
-export default function Hero({ featuredSermon }: HeroProps) {
+export default function Hero({ featuredSermon, signedIn = false }: HeroProps) {
   return (
     <section aria-labelledby="hero-title" className="relative overflow-hidden">
       <div aria-hidden className="bg-brand-glow absolute inset-x-0 top-0 h-[36rem]" />
@@ -34,9 +37,7 @@ export default function Hero({ featuredSermon }: HeroProps) {
             <Button href={ROUTES.sermons} size="lg" className={PHONE_SIZE} endIcon={<ArrowRight className="size-5" />}>
               {HERO_COPY.primaryCta}
             </Button>
-            <Button href={ROUTES.signUp} size="lg" variant="secondary" className={PHONE_SIZE}>
-              {HERO_COPY.secondaryCta}
-            </Button>
+            <HeroAccountButton signedInHint={signedIn} className={PHONE_SIZE} />
           </div>
           <p className="mt-4 text-center text-sm text-muted sm:text-left">{HERO_COPY.note}</p>
         </div>

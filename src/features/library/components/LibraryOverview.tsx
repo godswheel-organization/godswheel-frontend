@@ -26,7 +26,7 @@ export default function LibraryOverview() {
 
   return (
     <Container className="py-6 md:py-10">
-      <h1 className="text-2xl font-bold text-foreground md:text-3xl">Your library</h1>
+      <h1 className="text-[1.375rem] font-bold text-foreground sm:text-2xl md:text-3xl">Your library</h1>
 
       {sessionLoading ? (
         <LibraryOverviewSkeleton />
@@ -84,11 +84,11 @@ function Section({ id, title, seeAllHref, children }: { id: string; title: strin
   return (
     <section aria-labelledby={`library-${id}`}>
       <div className="mb-4 flex items-center justify-between gap-4">
-        <h2 id={`library-${id}`} className="text-xl font-semibold text-foreground">
+        <h2 id={`library-${id}`} className="text-lg font-semibold text-foreground sm:text-xl">
           {title}
         </h2>
         {seeAllHref && (
-          <Link href={seeAllHref} className="text-base text-foreground underline underline-offset-4 transition hover:text-brand-300">
+          <Link href={seeAllHref} className="text-xs sm:text-base text-foreground underline underline-offset-4 transition hover:text-brand-300">
             See all
           </Link>
         )}

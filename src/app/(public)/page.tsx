@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import SiteHeaderActions from "@/features/auth/components/SiteHeaderActions";
 import ClosingCta from "@/features/landing/components/ClosingCta";
 import FeaturedSermons from "@/features/landing/components/FeaturedSermons";
@@ -11,6 +12,7 @@ import { getLatestSermons } from "@/features/sermons/server/getSermon";
 import SiteFooter from "@/shared/layouts/SiteFooter";
 import SiteHeader from "@/shared/layouts/SiteHeader";
 import InstallGuideOnArrival from "@/shared/pwa/install/InstallGuideOnArrival";
+import { env } from "@/lib/env";
 import { ROUTES } from "@/lib/routes";
 import JsonLd from "@/lib/seo/JsonLd";
 import { BASE_OPEN_GRAPH } from "@/lib/seo/metadata";
@@ -49,21 +51,24 @@ const SITE_JSON_LD = [
 
 export default async function Home() {
   // The newest sermons: the first shows in the hero's player, all four in the Latest section.
-  const latest = await getLatestSermons(4);
+  const [latest, cookieStore] = await Promise.all([getLatestSermons(4), cookies()]);
+  // Signed in on this browser (the hint cookie; the session itself is in localStorage): the header, hero and
+  // closing section are drawn signed in from the first paint.
+  const signedIn = cookieStore.has(env.NEXT_PUBLIC_SESSION_COOKIE_NAME);
 
   return (
     <div className="flex min-h-screen flex-col">
       <JsonLd data={SITE_JSON_LD} />
       {/* A few seconds in, shows first-time visitors how to put GodsWheel on their home screen. */}
       <InstallGuideOnArrival />
-      <SiteHeader nav={LANDING_NAV} actions={<SiteHeaderActions />} />
+      <SiteHeader nav={LANDING_NAV} actions={<SiteHeaderActions signedInHint={signedIn} />} />
       <main className="flex-1">
-        <Hero featuredSermon={latest[0]} />
+        <Hero featuredSermon={latest[0]} signedIn={signedIn} />
         <TopicGrid />
         {latest.length > 0 && <FeaturedSermons sermons={latest} />}
         <HowItWorks />
         <MissionStatement />
-        <ClosingCta />
+        <ClosingCta signedInHint={signedIn} />
       </main>
       <SiteFooter />
     </div>
