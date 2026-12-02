@@ -22,13 +22,13 @@ export default function AboutScreen() {
           </span>
         </div>
 
-        <h2 className="mt-8 text-2xl font-bold text-foreground md:text-3xl">{ABOUT_COPY.title}</h2>
+        <h2 className="mt-8 text-lg font-bold text-foreground sm:text-2xl md:text-3xl">{ABOUT_COPY.title}</h2>
         <p className="mt-3 leading-relaxed text-muted">{ABOUT_COPY.intro}</p>
 
         <div className="mt-8 flex flex-col gap-8">
           {ABOUT_COPY.sections.map((section) => (
             <section key={section.heading}>
-              <h3 className="text-xl font-semibold text-foreground">{section.heading}</h3>
+              <h3 className="text-lg font-semibold text-foreground sm:text-xl">{section.heading}</h3>
               <p className="mt-2 leading-relaxed text-muted">{section.body}</p>
             </section>
           ))}

@@ -38,7 +38,7 @@ export default function SermonDetail({ sermon }: SermonDetailProps) {
         />
 
         <div className="mt-6 md:mt-0">
-          <h1 className="text-xl font-bold leading-snug text-foreground md:font-serif md:text-3xl md:font-normal md:leading-tight">
+          <h1 className="text-lg font-bold leading-snug text-foreground sm:text-xl md:font-serif md:text-3xl md:font-normal md:leading-tight">
             {sermon.title}
           </h1>
           <p className="mt-3 text-base text-foreground">{sermon.preacher}</p>
@@ -56,7 +56,7 @@ export default function SermonDetail({ sermon }: SermonDetailProps) {
 
           {sermon.description && (
             <section aria-labelledby="description-title" className="mt-8">
-              <h2 id="description-title" className="text-xl font-semibold text-foreground">
+              <h2 id="description-title" className="text-lg font-semibold text-foreground sm:text-xl">
                 Description
               </h2>
               <p className="mt-3 max-w-prose text-[0.9375rem] leading-relaxed text-muted sm:text-base">{sermon.description}</p>

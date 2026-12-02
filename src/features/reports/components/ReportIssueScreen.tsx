@@ -84,7 +84,7 @@ export default function ReportIssueScreen({ sermon }: ReportIssueScreenProps) {
                 </>
               ) : null}
             </p>
-            <Button href={backHref} size="lg" className="mt-8 w-full">
+            <Button href={backHref} size="lg" className="mt-8 w-full py-3 text-[0.9375rem] sm:py-4 sm:text-base">
               {sermon ? "Back to sermon" : "Back to settings"}
             </Button>
           </div>
@@ -120,7 +120,12 @@ export default function ReportIssueScreen({ sermon }: ReportIssueScreenProps) {
               {...register("email")}
             />
 
-            <Button type="submit" size="lg" disabled={isSubmitting} className="w-full">
+            <Button
+              type="submit"
+              size="lg"
+              disabled={isSubmitting}
+              className="w-full py-3 text-[0.9375rem] sm:py-4 sm:text-base"
+            >
               {isSubmitting ? "Sending…" : "Submit report"}
             </Button>
           </form>
