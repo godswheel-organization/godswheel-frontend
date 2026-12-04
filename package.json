@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "splash:apple": "node scripts/generate-apple-splash.mjs"
   },
   "dependencies": {
     "@floating-ui/dom": "1.8.0",

@@ -24,5 +24,6 @@ html{background-color:#0f1220;color-scheme:dark}
 @keyframes splash-fade{from{opacity:0}to{opacity:1}}
 @keyframes splash-out{to{opacity:0;visibility:hidden}}
 @keyframes splash-leave{from{opacity:1}to{opacity:0;transform:scale(1.03);visibility:hidden}}
+:root[data-launch-splash-still] .launch-splash-glow,:root[data-launch-splash-still] .launch-splash-mark,:root[data-launch-splash-still] .launch-splash-name{animation:none}
 @media (prefers-reduced-motion:reduce){.launch-splash-mark,.launch-splash-name,.launch-splash-glow{animation:splash-fade 300ms ease-out both}.launch-splash-ring{display:none}}
 `.trim();

@@ -84,7 +84,7 @@ function Section({ id, title, seeAllHref, children }: { id: string; title: strin
   return (
     <section aria-labelledby={`library-${id}`}>
       <div className="mb-4 flex items-center justify-between gap-4">
-        <h2 id={`library-${id}`} className="text-lg font-semibold text-foreground sm:text-xl">
+        <h2 id={`library-${id}`} className="text-[1.0625rem] font-semibold text-foreground sm:text-xl">
           {title}
         </h2>
         {seeAllHref && (

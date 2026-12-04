@@ -45,14 +45,14 @@ export default function RecentlyPlayedScreen() {
       ) : (
         <>
           <div className="mt-6 flex items-center justify-between gap-4">
-            <p aria-live="polite" className="text-muted">
+            <p aria-live="polite" className="text-sm text-muted sm:text-base">
               {history.length} {history.length === 1 ? "sermon" : "sermons"}
             </p>
             {history.length > 0 && (
               <button
                 type="button"
                 onClick={() => setConfirmOpen(true)}
-                className="text-foreground underline underline-offset-4 transition hover:text-brand-300"
+                className="text-sm text-foreground underline underline-offset-4 transition hover:text-brand-300 sm:text-base"
               >
                 Clear history
               </button>
@@ -68,7 +68,7 @@ export default function RecentlyPlayedScreen() {
               {groupByDay(history).map((group, index) => (
                 // Index-based ids: labels like "3 Nov 2026" contain spaces, which aria-labelledby reads as separators.
                 <section key={group.label} aria-labelledby={`history-group-${index}`}>
-                  <h2 id={`history-group-${index}`} className="text-lg font-semibold text-foreground">
+                  <h2 id={`history-group-${index}`} className="text-base font-semibold text-foreground sm:text-lg">
                     {group.label}
                   </h2>
                   <ul className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-2">

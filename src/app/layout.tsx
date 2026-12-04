@@ -10,6 +10,7 @@ import {
   SITE_TAGLINE,
   SITE_URL,
 } from "@/lib/seo/site";
+import { APPLE_STARTUP_IMAGES } from "@/shared/pwa/launch-splash/appleSplash";
 import LaunchSplash from "@/shared/pwa/launch-splash/LaunchSplash";
 import { SPLASH_SCRIPT } from "@/shared/pwa/launch-splash/splashConfig";
 import { SPLASH_CSS } from "@/shared/pwa/launch-splash/splashStyles";
@@ -55,7 +56,8 @@ export const metadata: Metadata = {
   formatDetection: { telephone: false },
   manifest: "/manifest.webmanifest",
   // Lets iPhones open the installed app full-screen, like Android does from the manifest.
-  appleWebApp: { capable: true, title: "GodsWheel", statusBarStyle: "black-translucent" },
+  // startupImage: the launch image iOS shows the instant the home-screen app opens (see appleSplash.ts).
+  appleWebApp: { capable: true, title: "GodsWheel", statusBarStyle: "black-translucent", startupImage: APPLE_STARTUP_IMAGES },
 };
 
 // Matches --color-background, so the browser/OS chrome blends into the app.
