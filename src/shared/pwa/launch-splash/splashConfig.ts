@@ -15,8 +15,15 @@ export const SPLASH_MIN_MS = 1300;
 // Matches the splash-out animation in globals.css.
 export const SPLASH_EXIT_MS = 400;
 
+// Set on <html> alongside SPLASH_ATTRIBUTE when the app was opened from an iPhone's home screen. iOS has
+// already been showing the launch image (a still of this splash, see appleSplash.ts), so the splash starts
+// at rest instead of popping in again.
+export const SPLASH_STILL_ATTRIBUTE = "data-launch-splash-still";
+
 // Runs synchronously in <head>, before anything paints: turns the splash on for a phone's first page of a launch.
 // Wrapped in try/catch so blocked storage (private mode, strict settings) just means no splash.
 export const SPLASH_SCRIPT = `try{if(matchMedia(${JSON.stringify(SPLASH_MEDIA_QUERY)}).matches&&!sessionStorage.getItem(${JSON.stringify(
   SPLASH_SEEN_KEY
-)}))document.documentElement.setAttribute(${JSON.stringify(SPLASH_ATTRIBUTE)},"")}catch(e){}`;
+)})){var r=document.documentElement;r.setAttribute(${JSON.stringify(SPLASH_ATTRIBUTE)},"");if(navigator.standalone)r.setAttribute(${JSON.stringify(
+  SPLASH_STILL_ATTRIBUTE
+)},"")}}catch(e){}`;

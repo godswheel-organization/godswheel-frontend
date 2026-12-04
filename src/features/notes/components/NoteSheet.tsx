@@ -26,7 +26,7 @@ interface NoteSheetProps {
 // formatted from a toolbar over selected text, with Copy and Delete in a ⋯ menu.
 export default function NoteSheet({ open, onOpenChange, sermon }: NoteSheetProps) {
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={onOpenChange} tall>
       <NotePanel sermon={sermon} onDone={() => onOpenChange(false)} />
     </Sheet>
   );
@@ -55,7 +55,7 @@ function NotePanel({ sermon, onDone }: { sermon: Sermon; onDone: () => void }) {
 function Heading({ sermon }: { sermon: Sermon }) {
   return (
     <div className="pr-14">
-      <SheetTitle className="font-serif text-2xl text-foreground">Your note</SheetTitle>
+      <SheetTitle className="font-serif text-xl text-foreground sm:text-2xl">Your note</SheetTitle>
       <p className="mt-1.5 text-sm text-muted">{sermon.title}</p>
     </div>
   );
@@ -171,8 +171,9 @@ function NoteEditor({ sermon, note, onDone }: NoteEditorProps) {
         </div>
       )}
 
-      {/* relative: the format toolbar positions itself within this box. */}
-      <div className="relative mt-3">
+      {/* relative: the format toolbar positions itself within this box. It takes the sheet's spare
+          height and scrolls on its own, so a long note keeps the heading and Done in view. */}
+      <div className="relative mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {editor ? (
           <>
             <EditorContent editor={editor} />

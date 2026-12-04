@@ -14,13 +14,16 @@ interface SheetProps {
   title?: string;
   // A line under the title (e.g. "Arise and Shine · Prophet Grace Mensah").
   subtitle?: ReactNode;
+  // Opens almost to the top of the screen on phones, and lays its content out as a column that
+  // fills it, so one part (e.g. a long note) can scroll while the heading and footer stay put.
+  tall?: boolean;
   // Unmounted while closed, so any state inside starts fresh each time the sheet opens.
   children: ReactNode;
 }
 
 // A bottom sheet on phones and a centred dialog from md up. Radix handles focus trapping, Escape and
 // scroll locking, and stacks correctly when one sheet opens over another (e.g. Bible over the player).
-export default function Sheet({ open, onOpenChange, title, subtitle, children }: SheetProps) {
+export default function Sheet({ open, onOpenChange, title, subtitle, tall = false, children }: SheetProps) {
   const ownHeading = title === undefined;
   const returnFocus = useReturnFocus();
 
@@ -31,7 +34,13 @@ export default function Sheet({ open, onOpenChange, title, subtitle, children }:
         <Dialog.Content
           {...returnFocus}
           aria-describedby={undefined}
-          className="fixed inset-x-0 bottom-0 z-50 max-h-[90dvh] overflow-y-auto rounded-t-3xl border-t border-border bg-surface p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-theme-xl focus:outline-none motion-safe:data-[state=open]:animate-sheet-up md:inset-x-auto md:bottom-auto md:left-1/2 md:top-1/2 md:w-full md:max-w-md md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-3xl md:border md:p-6 md:motion-safe:data-[state=open]:animate-fade-in"
+          className={cn(
+            "fixed inset-x-0 bottom-0 z-50 rounded-t-3xl border-t border-border bg-surface p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-theme-xl focus:outline-none motion-safe:data-[state=open]:animate-sheet-up md:inset-x-auto md:bottom-auto md:left-1/2 md:top-1/2 md:w-full md:max-w-md md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-3xl md:border md:p-6 md:motion-safe:data-[state=open]:animate-fade-in",
+            tall
+              ? // A small gap under the status bar on phones; a centred dialog up to 85% of the screen from md up.
+                "flex h-[calc(100dvh-env(safe-area-inset-top)-0.75rem)] flex-col overflow-hidden md:h-auto md:max-h-[85dvh]"
+              : "max-h-[90dvh] overflow-y-auto",
+          )}
         >
           <div className={cn("flex items-start justify-between gap-4", ownHeading && "absolute right-4 top-4 md:right-5 md:top-5")}>
             {!ownHeading && (
@@ -47,7 +56,7 @@ export default function Sheet({ open, onOpenChange, title, subtitle, children }:
               <X className="size-5" aria-hidden />
             </Dialog.Close>
           </div>
-          <div className={cn(!ownHeading && "mt-6")}>{children}</div>
+          <div className={cn(!ownHeading && "mt-6", tall && "flex min-h-0 flex-1 flex-col")}>{children}</div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
