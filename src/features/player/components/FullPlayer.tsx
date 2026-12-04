@@ -74,6 +74,13 @@ function NowPlaying({ sermon }: { sermon: Sermon }) {
     router.push(ROUTES.sermon(sermon.id));
   };
 
+  // The full Bible reader: the player folds down to the mini player (the sermon keeps playing) so the page shows.
+  const openBibleReader = (href: string) => {
+    setOpenSheet(null);
+    dispatch(setExpanded(false));
+    router.push(href);
+  };
+
   const openNote = () => {
     if (!isSignedIn) {
       dispatch(openAccountPrompt("note"));
@@ -157,7 +164,12 @@ function NowPlaying({ sermon }: { sermon: Sermon }) {
         <PlayerAction icon={Info} label="Details" onClick={goToDetails} />
       </div>
 
-      <BibleSheet open={openSheet === "bible"} onOpenChange={(open) => setOpenSheet(open ? "bible" : null)} sermon={sermon} />
+      <BibleSheet
+        open={openSheet === "bible"}
+        onOpenChange={(open) => setOpenSheet(open ? "bible" : null)}
+        sermon={sermon}
+        onOpenReader={openBibleReader}
+      />
       <NoteSheet
         open={openSheet === "note"}
         onOpenChange={(open) => setOpenSheet(open ? "note" : null)}

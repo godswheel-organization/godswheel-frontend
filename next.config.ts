@@ -38,6 +38,12 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: securityHeaders,
       },
+      // The Bible's text (public/bible-data): a day fresh, then served from cache while it re-checks, for a month.
+      // Not "immutable": a corrected chapter keeps its URL.
+      {
+        source: "/bible-data/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=2592000" }],
+      },
     ];
   },
 };

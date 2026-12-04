@@ -3,6 +3,8 @@
 const CACHE_VERSION = "v1";
 const SHELL_CACHE = `godswheel-shell-${CACHE_VERSION}`;
 const ASSET_CACHE = `godswheel-assets-${CACHE_VERSION}`;
+// Bible chapters already read (public/bible-data): opened instantly, and offline.
+const BIBLE_CACHE = `godswheel-bible-${CACHE_VERSION}`;
 const OFFLINE_URL = "/offline";
 
 const SHELL_URLS = [OFFLINE_URL, "/manifest.webmanifest"];
@@ -15,7 +17,7 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  const currentCaches = [SHELL_CACHE, ASSET_CACHE];
+  const currentCaches = [SHELL_CACHE, ASSET_CACHE, BIBLE_CACHE];
   event.waitUntil(
     caches
       .keys()
@@ -47,6 +49,23 @@ self.addEventListener("fetch", (event) => {
           return response;
         })
         .catch(async () => (await caches.match(request)) ?? (await caches.match(OFFLINE_URL)))
+    );
+    return;
+  }
+
+  // A chapter from the cache straight away, refreshed in the background (so a corrected text still arrives).
+  if (url.pathname.startsWith("/bible-data/")) {
+    event.respondWith(
+      caches.open(BIBLE_CACHE).then(async (cache) => {
+        const cached = await cache.match(request);
+        const fetchPromise = fetch(request)
+          .then((response) => {
+            if (response.ok) cache.put(request, response.clone());
+            return response;
+          })
+          .catch(() => cached);
+        return cached ?? fetchPromise;
+      })
     );
     return;
   }

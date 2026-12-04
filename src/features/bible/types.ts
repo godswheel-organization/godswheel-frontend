@@ -1,14 +1,5 @@
-// TODO(backend): replace with the real Bible contract once the Godswheel API spec is available.
-export interface BibleVersion {
-  // e.g. "KJV"
-  id: string;
-  // e.g. "King James Version (KJV)"
-  name: string;
-}
-
-export interface BiblePassage {
-  // e.g. "Isaiah 60:1"
-  reference: string;
-  version: string;
-  text: string;
+// One chapter's text, as public/bible-data/<version>/<book>/<chapter>.json holds it (scripts/build-bible.mjs).
+// Verses keep their numbers because a translation may leave a few out.
+export interface BibleChapter {
+  verses: [number, string][];
 }

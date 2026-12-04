@@ -1,4 +1,5 @@
 import Link from "next/link";
+import PassageChips from "@/features/bible/components/PassageChips";
 import SaveSermonButton from "@/features/library/components/SaveSermonButton";
 import SermonPlayButton from "@/features/player/components/SermonPlayButton";
 import { ROUTES } from "@/lib/routes";
@@ -63,7 +64,13 @@ export default function SermonDetail({ sermon }: SermonDetailProps) {
             </section>
           )}
 
-          <ChipRow label="Categories" className="mt-6">
+          {/* Each opens in the in-app Bible. */}
+          <PassageChips
+            references={[sermon.scripture, ...(sermon.scriptureRefs ?? [])].filter((ref): ref is string => Boolean(ref))}
+            className="mt-6"
+          />
+
+          <ChipRow label="Categories" className="mt-4">
             {categories.map((category) => (
               <li key={category.slug}>
                 <Chip href={ROUTES.sermonsByCategory(category.slug)}>{category.name}</Chip>

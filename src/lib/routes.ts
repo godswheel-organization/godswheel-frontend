@@ -12,6 +12,9 @@ export const ROUTES = {
   library: "/library",
   librarySaved: "/library/saved",
   libraryHistory: "/library/history",
+  // The in-app Bible: its front page (books, "continue reading") and one chapter in one version.
+  bible: "/bible",
+  bibleChapter: (version: string, book: string, chapter: number) => `/bible/${version}/${book}/${chapter}`,
   settings: "/settings",
   changePassword: "/settings/password",
   signIn: "/sign-in",

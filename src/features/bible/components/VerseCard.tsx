@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { ROUTES } from "@/lib/routes";
 import { cn } from "@/lib/utils/cn";
 import type { DailyVerse } from "../lib/dailyVerses";
+import { parseReference, readerHref } from "../lib/reference";
 import { localDayNumber, msUntilNextDay, verseOfTheDay } from "../lib/verseOfTheDay";
 
 // The user's local day, re-read at midnight and whenever the tab comes back (a laptop may sleep past midnight).
@@ -82,6 +85,8 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 // Writes the verse out, holds it, erases it and writes it again, for as long as it's on screen.
 function WrittenVerse({ verse }: { verse: DailyVerse }) {
   const { text, reference } = verse;
+  const parsed = parseReference(reference);
+  const chapterHref = parsed ? readerHref("kjv", parsed) : ROUTES.bible;
   // Reduced motion: the whole verse, still. It never loops.
   const [still] = useState(prefersReducedMotion);
   const [written, setWritten] = useState(still ? text.length : 0);
@@ -128,7 +133,10 @@ function WrittenVerse({ verse }: { verse: DailyVerse }) {
       <figcaption
         className={cn("mt-3 text-sm font-medium transition-opacity duration-700", done && !erasing ? "opacity-80" : "opacity-0")}
       >
-        {reference} (KJV)
+        {/* Opens the verse in its chapter, in the in-app Bible. */}
+        <Link href={chapterHref} className="underline-offset-4 hover:underline">
+          {reference} (KJV)
+        </Link>
       </figcaption>
     </>
   );
