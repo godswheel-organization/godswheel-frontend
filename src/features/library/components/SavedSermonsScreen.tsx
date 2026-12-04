@@ -51,7 +51,7 @@ export default function SavedSermonsScreen() {
       ) : (
         <>
           <div className="mt-6 flex items-center justify-between gap-4">
-            <p aria-live="polite" className="text-muted">
+            <p aria-live="polite" className="text-sm text-muted sm:text-base">
               {sorted.length} {sorted.length === 1 ? "sermon" : "sermons"}
             </p>
             <InlineSelect id="saved-sort" label="Sort" hideLabel value={sort} options={SORTS} onChange={setSort} />
