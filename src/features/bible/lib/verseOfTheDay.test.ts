@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { KJV_PASSAGES } from "../mocks/kjv";
+import type { BibleChapter } from "../types";
 import { DAILY_VERSES } from "./dailyVerses";
+import { parseReference } from "./reference";
 import { localDayNumber, msUntilNextDay, verseOfTheDay } from "./verseOfTheDay";
 
 describe("verseOfTheDay", () => {
@@ -41,9 +44,24 @@ describe("DAILY_VERSES", () => {
     for (const verse of DAILY_VERSES) expect(verse.text.length, verse.reference).toBeLessThanOrEqual(180);
   });
 
-  it("matches the app's other KJV text wherever the two overlap", () => {
+  // Word for word what the in-app Bible says (public/bible-data), less its [supplied-word] brackets. Contained in
+  // rather than equal: the KJV text carries a psalm's title in its first verse ("A Psalm of David. The LORD is…"),
+  // which the card leaves out.
+  it("matches the in-app KJV text", () => {
     for (const verse of DAILY_VERSES) {
-      if (KJV_PASSAGES[verse.reference]) expect(verse.text, verse.reference).toBe(KJV_PASSAGES[verse.reference]);
+      const reference = parseReference(verse.reference);
+      expect(reference?.verses, verse.reference).toBeDefined();
+      const file = path.join(process.cwd(), "public/bible-data/kjv", reference!.book.slug, `${reference!.chapter}.json`);
+      const chapter = JSON.parse(readFileSync(file, "utf8")) as BibleChapter;
+      const { start, end } = reference!.verses!;
+      const text = chapter.verses
+        .filter(([number]) => number >= start && number <= end)
+        .map(([, words]) => words.replace(/[[\]]/g, ""))
+        .join(" ");
+      // Curly or straight apostrophes are the same words, and so are the editions' "what soever" and "whatsoever"
+      // (Colossians 3:23).
+      const straight = (words: string) => words.replace(/[‘’]/g, "'").replace(/what soever/g, "whatsoever");
+      expect(straight(text), verse.reference).toContain(straight(verse.text));
     }
   });
 });

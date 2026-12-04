@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils/cn";
 import { NavPanelVariantContext, type NavPanelVariant } from "./AppNavProvider";
-import { APP_NAV, isNavItemActive } from "./appNav";
+import { isNavItemActive, PANEL_NAV } from "./appNav";
 
 export interface NavPanelProps {
   // Sections under the main tabs, passed in by the app layout (Explore topics, the verse card).
@@ -24,7 +24,7 @@ export default function NavPanel({ extras, footer, variant = "full" }: NavPanelP
     <NavPanelVariantContext.Provider value={variant}>
       <nav aria-label="Main" className={rail ? "mt-6" : "mt-8"}>
         <ul className={cn("flex flex-col", rail ? "gap-2" : "gap-1")}>
-          {APP_NAV.map((item) => {
+          {PANEL_NAV.map((item) => {
             const active = isNavItemActive(item, pathname);
             const Icon = item.icon;
             return (

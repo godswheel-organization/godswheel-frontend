@@ -66,6 +66,7 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // Matches every route except static assets, so the CSP nonce is set on every
-  // page — not just the protected ones checked above.
-  matcher: ["/((?!_next/static|_next/image|favicon\\.ico).*)"],
+  // page — not just the protected ones checked above. The Bible's text files
+  // (public/bible-data) are static data too: no page, so nothing to protect.
+  matcher: ["/((?!_next/static|_next/image|favicon\\.ico|bible-data/).*)"],
 };

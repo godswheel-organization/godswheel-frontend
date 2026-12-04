@@ -148,20 +148,15 @@ describe("mock settings and export", () => {
   });
 });
 
-describe("mock Bible and routing", () => {
+describe("mock routing", () => {
   it("leaves the sermon catalogue to the live API", async () => {
     expect((await call("GET", "/sermons")).status).toBe(404);
     expect((await call("GET", "/sermons/arise-and-shine")).status).toBe(404);
   });
 
-  it("serves KJV passages and 404s for anything else", async () => {
-    expect((await call("GET", "/bible/passage", { params: { ref: "Isaiah 60:1", version: "KJV" } })).data).toEqual({
-      reference: "Isaiah 60:1",
-      version: "KJV",
-      text: "Arise, shine; for thy light is come, and the glory of the LORD is risen upon thee.",
-    });
-    expect((await call("GET", "/bible/passage", { params: { ref: "Isaiah 60:1", version: "NIV" } })).status).toBe(404);
-    expect((await call("GET", "/bible/passage", { params: { ref: "Obadiah 1:1" } })).status).toBe(404);
+  // The Bible's text ships with the app (public/bible-data), so the mock has none.
+  it("has no Bible routes", async () => {
+    expect((await call("GET", "/bible/passage", { params: { ref: "Isaiah 60:1", version: "KJV" } })).status).toBe(404);
   });
 
   it("answers 404 for unknown routes", async () => {
