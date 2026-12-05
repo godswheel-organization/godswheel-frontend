@@ -64,7 +64,7 @@ function ContinueReading({ lastRead }: { lastRead: LastRead }) {
   return (
     <Link
       href={readerHref(version.id, { book, chapter: lastRead.chapter })}
-      className="mt-6 flex items-center gap-4 rounded-2xl border border-border bg-surface p-4 transition hover:bg-surface-raised"
+      className="mt-6 flex items-center gap-4 rounded-2xl border border-border bg-surface p-3 transition hover:bg-surface-raised"
     >
       <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-brand-500/15 text-brand-500">
         <BookOpenText className="size-6" aria-hidden />
