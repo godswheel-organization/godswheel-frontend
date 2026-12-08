@@ -28,8 +28,9 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+// The API, and the admin side (its own app shell, never cached or served offline).
 function isExcludedPath(pathname) {
-  return pathname.startsWith("/api") || pathname.startsWith("/v1");
+  return pathname.startsWith("/api") || pathname.startsWith("/v1") || pathname === "/admin" || pathname.startsWith("/admin/");
 }
 
 self.addEventListener("fetch", (event) => {

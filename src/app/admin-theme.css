@@ -1,0 +1,43 @@
+/* The admin side's light look, over the app's own tokens (globals.css): the same utility classes (bg-surface,
+   text-muted, bg-brand-500…) resolve to these colours on admin pages, so shared components follow along.
+   Loaded only by the admin root layout, and scoped to its <html> anyway. */
+html.admin-theme {
+  color-scheme: light;
+  --font-sans: var(--font-inter);
+
+  --color-background: #f9fafb;
+  --color-surface: #ffffff;
+  --color-surface-raised: #f9fafb;
+  --color-border: #eaecf0;
+  --color-foreground: #101828;
+  --color-muted: #667085;
+  --color-on-brand: #ffffff;
+  --color-danger: #d92d20;
+
+  /* Blue accent: primary buttons, the selected sidebar item, links, checkboxes. */
+  --color-brand-25: #f5f8ff;
+  --color-brand-50: #eff4ff;
+  --color-brand-100: #d1e0ff;
+  --color-brand-200: #b2ccff;
+  --color-brand-300: #84adff;
+  --color-brand-400: #2970ff;
+  --color-brand-500: #155eef;
+  --color-brand-600: #004eeb;
+  --color-brand-700: #0040c1;
+  --color-brand-800: #00359e;
+  --color-brand-900: #00296f;
+  --color-brand-950: #001a4d;
+
+  --color-gray-25: #fcfcfd;
+  --color-gray-50: #f9fafb;
+  --color-gray-100: #f2f4f7;
+  --color-gray-200: #eaecf0;
+  --color-gray-300: #d0d5dd;
+  --color-gray-400: #98a2b3;
+  --color-gray-500: #667085;
+  --color-gray-600: #475467;
+  --color-gray-700: #344054;
+  --color-gray-800: #1d2939;
+  --color-gray-900: #101828;
+  --color-gray-950: #0c111d;
+}

@@ -29,6 +29,8 @@ const apiPath = apiBaseUrl.pathname.replace(/\/+$/, "");
 
 const nextConfig: NextConfig = {
   ...(devOrigins.length > 0 && { allowedDevOrigins: devOrigins }),
+  // Two root layouts (the listener app and the admin side), so unmatched URLs get app/global-not-found.tsx.
+  experimental: { globalNotFound: true },
   async rewrites() {
     return [{ source: `${apiPath}/:path*`, destination: `${apiBaseUrl.origin}${apiPath}/:path*` }];
   },
