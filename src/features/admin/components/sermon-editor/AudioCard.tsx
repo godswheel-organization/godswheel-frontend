@@ -25,9 +25,12 @@ export default function AudioCard({ sermonId, hasAudio, fileName, durationSecond
   const [localUrl, setLocalUrl] = useState<string | null>(null);
   const [catalogueUrl, setCatalogueUrl] = useState<string | null>(null);
 
-  // A catalogue sermon plays from the API's own audio address.
+  // Only a catalogue sermon (one with no file name of ours) plays from the API's own audio address; one uploaded here
+  // has an id of the same shape, but the API has never heard of it.
+  const fromCatalogue = hasAudio && !fileName && isApiId(sermonId);
+
   useEffect(() => {
-    if (!sermonId || !isApiId(sermonId) || !hasAudio || localUrl) return;
+    if (!fromCatalogue || localUrl) return;
     let cancelled = false;
     fetch(`${API_BASE_URL}/sermons/${encodeURIComponent(sermonId)}/audio`)
       .then((response) => (response.ok ? response.json() : null))
@@ -38,7 +41,7 @@ export default function AudioCard({ sermonId, hasAudio, fileName, durationSecond
     return () => {
       cancelled = true;
     };
-  }, [sermonId, hasAudio, localUrl]);
+  }, [sermonId, fromCatalogue, localUrl]);
 
   useEffect(() => () => void (localUrl && URL.revokeObjectURL(localUrl)), [localUrl]);
 
@@ -59,7 +62,7 @@ export default function AudioCard({ sermonId, hasAudio, fileName, durationSecond
           ) : (
             <div className="flex items-center gap-3 rounded-xl bg-gray-50 p-3">
               <FileAudio className="size-5 text-brand-500" aria-hidden />
-              <span className="text-sm text-muted">Preview loads from the catalogue…</span>
+              <span className="text-sm text-muted">{fromCatalogue ? "Preview loads from the catalogue…" : "No preview: until the API takes uploads, the recording stays on the computer it was chosen on."}</span>
             </div>
           )}
           <p className="text-sm text-muted">
@@ -70,7 +73,7 @@ export default function AudioCard({ sermonId, hasAudio, fileName, durationSecond
         </>
       ) : (
         <p className="text-sm text-muted">
-          No recording yet.{onReplace && " A sermon can be saved as a draft without one, but needs one to be published."}
+          No recording yet.{onReplace && " Every sermon needs one, drafts included."}
         </p>
       )}
       {error && <p className="text-sm text-error-600">{error}</p>}

@@ -12,22 +12,38 @@ const range = (count: number) => Array.from({ length: count }, (_, index) => ind
 
 // Passages chosen from lists (book, chapter, verses), so every one is a real passage: Browse's book filter and the
 // player's Bible sheet always find it, and "1 Samuel" or "Psalms" can never be misspelt.
-export default function ScripturePicker({ value, onChange, error }: { value: AdminScripture[]; onChange: (next: AdminScripture[]) => void; error?: string }) {
+export default function ScripturePicker({
+  value,
+  onChange,
+  error,
+  idPrefix = "scripture",
+  compact,
+}: {
+  value: AdminScripture[];
+  onChange: (next: AdminScripture[]) => void;
+  error?: string;
+  // Keeps ids apart when there are several pickers on one screen (one per file in Bulk upload).
+  idPrefix?: string;
+  // Leaves out the hint under the label.
+  compact?: boolean;
+}) {
   const update = (index: number, next: AdminScripture) => onChange(value.map((item, i) => (i === index ? next : item)));
 
   return (
-    <fieldset className="flex flex-col gap-3" aria-describedby={error ? "scripture-error" : "scripture-hint"}>
+    <fieldset className="flex flex-col gap-3" aria-describedby={error ? `${idPrefix}-error` : compact ? undefined : `${idPrefix}-hint`}>
       <div>
         <legend className="text-sm font-medium text-gray-700">Scripture</legend>
-        <p id="scripture-hint" className="mt-0.5 text-xs text-muted">
-          Picked from lists, so filters and the Bible sheet always match
-        </p>
+        {!compact && (
+          <p id={`${idPrefix}-hint`} className="mt-0.5 text-xs text-muted">
+            Picked from lists, so filters and the Bible sheet always match
+          </p>
+        )}
       </div>
       {value.map((passage, index) => (
-        <PassageRow key={index} index={index} passage={passage} onChange={(next) => update(index, next)} onRemove={() => onChange(value.filter((_, i) => i !== index))} />
+        <PassageRow key={index} id={(part) => `${idPrefix}-${index}-${part}`} passage={passage} onChange={(next) => update(index, next)} onRemove={() => onChange(value.filter((_, i) => i !== index))} />
       ))}
       {error && (
-        <p id="scripture-error" className="text-sm text-error-600">
+        <p id={`${idPrefix}-error`} className="text-sm text-error-600">
           {error}
         </p>
       )}
@@ -39,12 +55,11 @@ export default function ScripturePicker({ value, onChange, error }: { value: Adm
   );
 }
 
-function PassageRow({ index, passage, onChange, onRemove }: { index: number; passage: AdminScripture; onChange: (next: AdminScripture) => void; onRemove: () => void }) {
+function PassageRow({ id, passage, onChange, onRemove }: { id: (part: string) => string; passage: AdminScripture; onChange: (next: AdminScripture) => void; onRemove: () => void }) {
   const book = findBook(passage.book) ?? findBook("Matthew")!;
   // The chapter's verse count, from the app's own Bible text.
   const { data: chapter } = useGetChapterQuery({ version: "kjv", book: book.slug, chapter: passage.chapter });
   const verses = chapter?.verses.length ?? Math.max(passage.endVerse ?? 0, passage.startVerse ?? 0, 1);
-  const id = (part: string) => `passage-${index}-${part}`;
 
   return (
     <div className="grid grid-cols-2 items-end gap-2.5 rounded-xl border border-border bg-gray-25 p-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
