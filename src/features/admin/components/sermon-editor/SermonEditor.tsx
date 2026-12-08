@@ -27,6 +27,7 @@ import DeleteSermonDialog from "../sermons/DeleteSermonDialog";
 import AudioCard from "./AudioCard";
 import CategoryPicker from "./CategoryPicker";
 import ScripturePicker from "./ScripturePicker";
+import SpeakerPicker from "./SpeakerPicker";
 import ThumbnailCard from "./ThumbnailCard";
 
 const TITLE_MAX = 160;
@@ -96,14 +97,26 @@ function EditorForm({ sermon }: { sermon?: AdminSermon }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [dirty, setDirty] = useState(false);
 
-  const { data: speakers = [] } = useGetAdminSpeakersQuery();
-  const { data: categories = [] } = useGetAdminCategoriesQuery();
+  // The first visit after signing in can take a few seconds (the mock copies the live catalogue), so these say when
+  // they're still loading.
+  const { data: speakers = [], isLoading: speakersLoading } = useGetAdminSpeakersQuery();
+  const { data: categories = [], isLoading: categoriesLoading } = useGetAdminCategoriesQuery();
   const [createSermon, { isLoading: creating }] = useCreateSermonMutation();
   const [updateSermon, { isLoading: updating }] = useUpdateSermonMutation();
   const saving = creating || updating;
 
+  // A field's error goes as soon as it's changed; the rest wait for the next save.
+  const clearError = (key: string) =>
+    setErrors((current) => {
+      if (!(key in current)) return current;
+      const rest = { ...current };
+      delete rest[key];
+      return rest;
+    });
+
   const set = <K extends keyof AdminSermonInput>(key: K, value: AdminSermonInput[K]) => {
     setValues((current) => ({ ...current, [key]: value }));
+    clearError(key);
     setDirty(true);
   };
 
@@ -115,10 +128,21 @@ function EditorForm({ sermon }: { sermon?: AdminSermon }) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
+  // The catalogue's shared placeholder text, still in the description.
+  const placeholder = Boolean(sermon?.missing.includes("description") && sermon.description);
+
+  // Everything but the thumbnail and the source is required, on every save: a new sermon and an old one alike, so the
+  // catalogue's incomplete sermons are completed the next time anyone edits them.
   const validate = (): Record<string, string> => {
     const found: Record<string, string> = {};
+    const description = values.description.trim();
     if (!values.title.trim()) found.title = "Give the sermon a title.";
-    if (values.status !== "draft" && !values.hasAudio) found.audio = "Add the recording before publishing or scheduling.";
+    if (!values.speakerId) found.speakerId = "Choose the speaker.";
+    if (values.categoryIds.length === 0) found.categoryIds = "Choose at least one category.";
+    if (values.scriptures.length === 0) found.scriptures = "Add at least one passage.";
+    if (!description) found.description = "Write a description.";
+    else if (placeholder && description === sermon?.description.trim()) found.description = "This is the catalogue's placeholder text. Write this sermon's own description.";
+    if (!values.hasAudio) found.audio = "Add the recording.";
     if (values.status === "scheduled" && (!values.publishedAt || new Date(values.publishedAt) <= new Date())) {
       found.publishedAt = "Choose a time in the future.";
     }
@@ -212,14 +236,15 @@ function EditorForm({ sermon }: { sermon?: AdminSermon }) {
 
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <Field id="sermon-speaker" label="Speaker" error={errors.speakerId}>
-              <Select id="sermon-speaker" value={values.speakerId ?? ""} onChange={(event) => set("speakerId", event.target.value || null)}>
-                <option value="">No speaker yet</option>
-                {speakers.map((speaker) => (
-                  <option key={speaker.id} value={speaker.id}>
-                    {speaker.name}
-                  </option>
-                ))}
-              </Select>
+              <SpeakerPicker
+                id="sermon-speaker"
+                speakers={speakers}
+                value={values.speakerId}
+                onChange={(speakerId) => set("speakerId", speakerId)}
+                invalid={Boolean(errors.speakerId)}
+                describedBy={describedBy("sermon-speaker", errors.speakerId)}
+                loading={speakersLoading}
+              />
             </Field>
             <Field id="sermon-language" label="Language">
               <Select id="sermon-language" value={values.language} onChange={(event) => set("language", event.target.value)}>
@@ -230,7 +255,7 @@ function EditorForm({ sermon }: { sermon?: AdminSermon }) {
             </Field>
           </div>
 
-          <CategoryPicker value={values.categoryIds} categories={categories} onChange={(next) => set("categoryIds", next)} />
+          <CategoryPicker value={values.categoryIds} categories={categories} loading={categoriesLoading} error={errors.categoryIds} onChange={(next) => set("categoryIds", next)} />
 
           <ScripturePicker value={values.scriptures} onChange={(next) => set("scriptures", next)} error={errors.scriptures} />
 
@@ -239,7 +264,7 @@ function EditorForm({ sermon }: { sermon?: AdminSermon }) {
             label="Description"
             aside={`Searchable · ${values.description.length} / ${DESCRIPTION_MAX}`}
             error={descriptionError}
-            hint={sermon?.missing.includes("description") && sermon.description ? "This is the catalogue's placeholder text: other sermons share it word for word." : undefined}
+            hint={placeholder ? "This is the catalogue's placeholder text: other sermons share it word for word." : undefined}
           >
             <TextArea
               id="sermon-description"
@@ -249,7 +274,7 @@ function EditorForm({ sermon }: { sermon?: AdminSermon }) {
               placeholder="What is this sermon about? Two or three sentences listeners will read before pressing play."
               onChange={(event) => set("description", event.target.value)}
               invalid={Boolean(descriptionError)}
-              aria-describedby={describedBy("sermon-description", descriptionError, sermon?.missing.includes("description"))}
+              aria-describedby={describedBy("sermon-description", descriptionError, placeholder)}
             />
           </Field>
 
@@ -272,6 +297,7 @@ function EditorForm({ sermon }: { sermon?: AdminSermon }) {
             error={errors.audio}
             onReplace={(file, duration) => {
               setValues((current) => ({ ...current, hasAudio: true, audioFileName: file.name, durationSeconds: duration ?? current.durationSeconds }));
+              clearError("audio");
               setDirty(true);
             }}
           />

@@ -1,4 +1,5 @@
 import { Flag, History, Headphones, LayoutGrid, Star, Tag, Users, type LucideIcon } from "lucide-react";
+import { ADMIN_FEATURES } from "../../lib/features";
 import { ADMIN_ROUTES } from "../../lib/routes";
 
 export interface AdminNavItem {
@@ -24,7 +25,7 @@ export const ADMIN_NAV: { heading: string; items: AdminNavItem[] }[] = [
     items: [
       { label: "Users", href: ADMIN_ROUTES.users, icon: Users },
       { label: "Reports", href: ADMIN_ROUTES.reports, icon: Flag, badge: "reports" },
-      { label: "History", href: ADMIN_ROUTES.history, icon: History },
+      ...(ADMIN_FEATURES.history ? [{ label: "History", href: ADMIN_ROUTES.history, icon: History }] : []),
     ],
   },
 ];

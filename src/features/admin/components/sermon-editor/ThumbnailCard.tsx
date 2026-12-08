@@ -39,7 +39,7 @@ export default function ThumbnailCard({ value, onChange }: { value: string | nul
   return (
     <Card aria-labelledby="thumb-title" className="flex flex-col gap-4 p-5">
       <h2 id="thumb-title" className="text-base font-semibold text-foreground">
-        Thumbnail
+        Thumbnail <span className="font-normal text-muted">(optional)</span>
       </h2>
       {value ? (
         <>

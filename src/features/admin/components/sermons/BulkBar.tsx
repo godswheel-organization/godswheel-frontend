@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { useBulkUpdateSermonsMutation } from "../../api/adminApi";
 import { plural } from "../../lib/format";
 import type { AdminCategory, AdminSermon, AdminSpeaker, BulkSermonAction } from "../../types";
+import SpeakerPicker from "../sermon-editor/SpeakerPicker";
 import Dialog from "../ui/Dialog";
 import { Field, Select } from "../ui/fields";
 import { adminErrorMessage, FormError } from "../ui/states";
@@ -136,14 +137,7 @@ export default function BulkBar({
         <div className="flex flex-col gap-4 pb-2">
           {error && <FormError>{error}</FormError>}
           <Field id="bulk-speaker" label="Speaker">
-            <Select id="bulk-speaker" value={choice} onChange={(event) => setChoice(event.target.value)}>
-              <option value="">Choose a speaker</option>
-              {speakers.map((speaker) => (
-                <option key={speaker.id} value={speaker.id}>
-                  {speaker.name}
-                </option>
-              ))}
-            </Select>
+            <SpeakerPicker id="bulk-speaker" speakers={speakers} value={choice || null} onChange={(speakerId) => setChoice(speakerId ?? "")} inline />
           </Field>
         </div>
       </Dialog>

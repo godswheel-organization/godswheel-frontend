@@ -5,12 +5,25 @@ import type { AdminCategory } from "../../types";
 import { Select } from "../ui/fields";
 
 // The sermon's categories as chips (the first is the main one), and a list to add another.
-export default function CategoryPicker({ value, categories, onChange }: { value: string[]; categories: AdminCategory[]; onChange: (next: string[]) => void }) {
+export default function CategoryPicker({
+  value,
+  categories,
+  onChange,
+  loading,
+  error,
+}: {
+  value: string[];
+  categories: AdminCategory[];
+  onChange: (next: string[]) => void;
+  // While the categories are still loading: says so, rather than looking like there are none.
+  loading?: boolean;
+  error?: string;
+}) {
   const chosen = value.map((id) => categories.find((c) => c.id === id)).filter((c): c is AdminCategory => Boolean(c));
   const remaining = categories.filter((c) => !value.includes(c.id));
 
   return (
-    <fieldset className="flex flex-col gap-2" aria-describedby="categories-hint">
+    <fieldset className="flex flex-col gap-2" aria-describedby={error ? "categories-error" : "categories-hint"}>
       <legend className="text-sm font-medium text-gray-700">Categories</legend>
       <div className="flex flex-wrap items-center gap-2">
         {chosen.map((category, index) => (
@@ -27,10 +40,16 @@ export default function CategoryPicker({ value, categories, onChange }: { value:
             </button>
           </span>
         ))}
-        {remaining.length > 0 && (
+        {loading && (
+          <Select aria-label="Add category" disabled value="" className="w-auto min-w-44">
+            <option value="">Loading categories…</option>
+          </Select>
+        )}
+        {!loading && remaining.length > 0 && (
           <Select
             aria-label="Add category"
             value=""
+            invalid={Boolean(error) && chosen.length === 0}
             onChange={(event) => event.target.value && onChange([...value, event.target.value])}
             className="w-auto min-w-44"
           >
@@ -43,9 +62,15 @@ export default function CategoryPicker({ value, categories, onChange }: { value:
           </Select>
         )}
       </div>
-      <p id="categories-hint" className="text-xs text-muted">
-        {chosen.length === 0 ? "With none, the sermon shows under no chip in the app." : "The first is the main one: it picks the artwork when there's no thumbnail."}
-      </p>
+      {error ? (
+        <p id="categories-error" className="text-sm text-error-600">
+          {error}
+        </p>
+      ) : (
+        <p id="categories-hint" className="text-xs text-muted">
+          {chosen.length === 0 ? "At least one. The first you choose is the main one." : "The first is the main one: it picks the artwork when there's no thumbnail."}
+        </p>
+      )}
     </fieldset>
   );
 }
