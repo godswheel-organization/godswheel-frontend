@@ -15,7 +15,7 @@ import LaunchSplash from "@/shared/pwa/launch-splash/LaunchSplash";
 import { SPLASH_SCRIPT } from "@/shared/pwa/launch-splash/splashConfig";
 import { SPLASH_CSS } from "@/shared/pwa/launch-splash/splashStyles";
 import { Providers } from "./providers";
-import "./globals.css";
+import "../globals.css";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",

@@ -1,5 +1,7 @@
 import type { BaseQueryFn, FetchArgs, FetchBaseQueryError } from "@reduxjs/toolkit/query/react";
+import { getAdminAccessToken } from "@/features/admin/lib/adminSession";
 import { getSessionIdentity, type SessionIdentity } from "../auth/accessToken";
+import { resolveAdminId } from "./handlers/admin/auth";
 import { DEFAULT_SETTINGS, records } from "./records";
 import { handleMockRequest } from "./router";
 import { seedIfEmpty } from "./seed";
@@ -31,9 +33,13 @@ export const mockBaseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQu
   const identity = getSessionIdentity();
   if (identity) await linkLiveUser(db, identity);
 
+  // The admin side keeps its own session (features/admin/lib/adminSession.ts); its token is checked here.
+  const adminToken = getAdminAccessToken();
+  const adminId = adminToken ? await resolveAdminId(store, adminToken) : null;
+
   const response = await handleMockRequest(
     { url, method, params, body },
-    { db, store, userId: identity?.id ?? null, now: () => new Date() }
+    { db, store, userId: identity?.id ?? null, adminId, adminToken, now: () => new Date() }
   );
   await new Promise((resolve) => setTimeout(resolve, MOCK_LATENCY_MS));
 

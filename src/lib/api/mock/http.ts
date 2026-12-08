@@ -16,6 +16,10 @@ export interface MockContext {
   store: MockStore;
   // The signed-in user, or null for a guest.
   userId: string | null;
+  // The signed-in admin (the admin side's own session), or null. Absent where no admin can be signed in.
+  adminId?: string | null;
+  // The token that admin's session was sent with (so sign-out can revoke just that one).
+  adminToken?: string | null;
   now: () => Date;
 }
 
@@ -30,10 +34,17 @@ export interface MockRoute {
   path: string;
   // Answer 401 for guests before the handler runs.
   auth?: boolean;
+  // Answer 401 unless an admin is signed in (the admin side's endpoints).
+  admin?: boolean;
   handle: (request: MockRequest, context: MockContext & { userId: string }) => Promise<MockResponse> | MockResponse;
 }
 
 export const ok = (data?: unknown, status = 200): MockResponse => ({ status, data });
+// The GodsWheel API's validation failure: { success: false, error: { code, message, details: { field: [messages] } } }.
+export const invalid = (details: Record<string, string[]>, message = "Some fields need another look."): MockResponse => ({
+  status: 422,
+  data: { success: false, error: { code: "validation_error", message, details } },
+});
 export const noContent = (): MockResponse => ({ status: 204 });
 // The same { error, message } body shape lib/api/apiError.ts reads from the real backend.
 export const fail = (status: number, error: string, message?: string): MockResponse => ({
