@@ -23,7 +23,7 @@ export default function NavPanel({ extras, footer, variant = "full" }: NavPanelP
   return (
     <NavPanelVariantContext.Provider value={variant}>
       <nav aria-label="Main" className={rail ? "mt-6" : "mt-8 max-md:mt-4"}>
-        <ul className={cn("flex flex-col", rail ? "gap-2" : "gap-1 max-md:gap-0.5")}>
+        <ul className={cn("flex flex-col", rail ? "gap-2" : "gap-1")}>
           {PANEL_NAV.map((item) => {
             const active = isNavItemActive(item, pathname);
             const Icon = item.icon;
@@ -34,7 +34,7 @@ export default function NavPanel({ extras, footer, variant = "full" }: NavPanelP
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     "rounded-xl font-medium transition",
-                    rail ? "flex flex-col items-center gap-1 py-3 text-[11px]" : "flex items-center gap-3 px-3 py-2.5 max-md:py-1.5 max-md:text-sm",
+                    rail ? "flex flex-col items-center gap-1 py-3 text-[11px]" : "flex items-center gap-3 px-3 py-2.5 max-md:py-2 max-md:text-sm",
                     active ? "bg-surface text-brand-500" : "text-muted hover:bg-surface/60 hover:text-foreground"
                   )}
                 >
