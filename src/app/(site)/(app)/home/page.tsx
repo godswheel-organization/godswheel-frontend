@@ -15,8 +15,8 @@ export const metadata: Metadata = pageMetadata({
 });
 
 export default async function HomePage() {
-  // The newest sermon leads ("Latest sermon") and the next four follow.
-  const [categories, [featured, ...recent]] = await Promise.all([getCategories(), getLatestSermons(5)]);
+  // The newest sermon leads ("Latest sermon") and the next six follow.
+  const [categories, [featured, ...recent]] = await Promise.all([getCategories(), getLatestSermons(7)]);
 
   return (
     <Container className="flex flex-col gap-8 py-6 md:gap-10 md:py-10">

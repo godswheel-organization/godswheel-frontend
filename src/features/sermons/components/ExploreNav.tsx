@@ -31,7 +31,7 @@ function shortcutsFrom(categories: SermonCategory[]): SermonCategory[] {
 }
 
 const itemClasses =
-  "flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition";
+  "flex items-center gap-3 rounded-xl px-3 py-2.5 font-medium transition max-md:py-1.5 max-md:text-sm";
 const idle = "text-muted hover:bg-surface/60 hover:text-foreground";
 const active = "bg-surface text-brand-500";
 
@@ -55,13 +55,13 @@ export default function ExploreNav() {
       >
         Explore
       </h2>
-      <ul className="mt-3 flex flex-col gap-1">
+      <ul className="mt-3 flex flex-col gap-1 max-md:mt-2 max-md:gap-0.5">
         {!categories &&
           Array.from({ length: SHORTCUT_COUNT }, (_, index) => (
             <li
               key={index}
               aria-hidden
-              className="flex items-center gap-3 px-3 py-2.5"
+              className="flex items-center gap-3 px-3 py-2.5 max-md:py-1.5"
             >
               <Skeleton className="size-5 rounded-md" />
               <Skeleton className="h-4 w-28" />

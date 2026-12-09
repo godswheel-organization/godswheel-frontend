@@ -41,7 +41,7 @@ export default function VerseCard() {
   const verse = day === null ? null : verseOfTheDay(day);
 
   return (
-    <figure className="rounded-2xl bg-linear-to-br from-brand-500 to-brand-400 p-5 text-on-brand shadow-[0_12px_32px_-12px_var(--color-brand-500)]">
+    <figure className="rounded-2xl bg-linear-to-br from-brand-500 to-brand-400 p-5 text-on-brand max-md:p-4 shadow-[0_12px_32px_-12px_var(--color-brand-500)]">
       <p className="text-[11px] font-semibold uppercase tracking-[0.18em] opacity-70">Verse of the day</p>
       {verse ? (
         // A new day remounts it, so the new verse writes itself out from the start.
