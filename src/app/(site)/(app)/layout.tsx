@@ -23,7 +23,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         sidebarCollapsed={sidebarCollapsed}
         account={<AccountButton />}
         sidebarExtras={
-          <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-6 max-md:gap-4">
             {/* ExploreNav reads ?category= to light the current category, which Next requires to sit under Suspense. */}
             <Suspense>
               <ExploreNav />

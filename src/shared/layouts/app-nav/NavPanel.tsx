@@ -22,8 +22,8 @@ export default function NavPanel({ extras, footer, variant = "full" }: NavPanelP
 
   return (
     <NavPanelVariantContext.Provider value={variant}>
-      <nav aria-label="Main" className={rail ? "mt-6" : "mt-8"}>
-        <ul className={cn("flex flex-col", rail ? "gap-2" : "gap-1")}>
+      <nav aria-label="Main" className={rail ? "mt-6" : "mt-8 max-md:mt-4"}>
+        <ul className={cn("flex flex-col", rail ? "gap-2" : "gap-1 max-md:gap-0.5")}>
           {PANEL_NAV.map((item) => {
             const active = isNavItemActive(item, pathname);
             const Icon = item.icon;
@@ -34,7 +34,7 @@ export default function NavPanel({ extras, footer, variant = "full" }: NavPanelP
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     "rounded-xl font-medium transition",
-                    rail ? "flex flex-col items-center gap-1 py-3 text-[11px]" : "flex items-center gap-3 px-3 py-2.5",
+                    rail ? "flex flex-col items-center gap-1 py-3 text-[11px]" : "flex items-center gap-3 px-3 py-2.5 max-md:py-1.5 max-md:text-sm",
                     active ? "bg-surface text-brand-500" : "text-muted hover:bg-surface/60 hover:text-foreground"
                   )}
                 >
@@ -47,7 +47,7 @@ export default function NavPanel({ extras, footer, variant = "full" }: NavPanelP
         </ul>
       </nav>
 
-      {extras && !rail && <div className="mt-5 border-t border-border pt-5">{extras}</div>}
+      {extras && !rail && <div className="mt-5 border-t border-border pt-5 max-md:mt-3 max-md:pt-4">{extras}</div>}
 
       {footer && (
         // Pinned to the bottom: on short screens the sections above scroll under it, so it never leaves view.

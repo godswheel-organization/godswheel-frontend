@@ -16,7 +16,7 @@ interface SiteHeaderActionsProps {
 }
 
 // The landing page header's buttons. Guests get Sign in (plus Create account from md up); a signed-in visitor
-// sees that they're signed in, with a way back into the app.
+// sees their initials (and "Signed in" from md up), with a way back into the app.
 export default function SiteHeaderActions({ signedInHint = false }: SiteHeaderActionsProps) {
   const { session, isLoading } = useSession();
 
@@ -29,12 +29,13 @@ export default function SiteHeaderActions({ signedInHint = false }: SiteHeaderAc
         <Link
           href={ROUTES.home}
           aria-label={session ? `Signed in as ${session.firstName} ${session.lastName}. Open GodsWheel` : "Signed in. Open GodsWheel"}
-          className="flex items-center gap-2 rounded-full border border-border py-1 pl-1 pr-4 text-sm font-medium text-foreground transition hover:bg-surface"
+          // Phones: just the initials. From md up, the initials in a pill that says "Signed in".
+          className="flex items-center gap-2 rounded-full text-sm font-medium text-foreground transition md:border md:border-border md:py-1 md:pl-1 md:pr-4 md:hover:bg-surface"
         >
-          <span className="flex size-8 items-center justify-center rounded-full bg-brand-500 text-xs font-semibold text-on-brand">
+          <span className="flex size-9 items-center justify-center rounded-full bg-brand-500 text-xs font-semibold text-on-brand md:size-8">
             {initials}
           </span>
-          Signed in
+          <span className="hidden md:inline">Signed in</span>
         </Link>
         <Button
           href={ROUTES.home}
