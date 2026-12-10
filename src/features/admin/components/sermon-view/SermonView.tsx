@@ -1,14 +1,14 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, BookOpen, ChevronRight, Flag, Pencil, Trash2 } from "lucide-react";
 import { REPORT_REASONS } from "@/features/reports/lib/reasons";
 import { cn } from "@/lib/utils/cn";
 import Loader from "@/shared/ui/loaders/Loader";
-import { useGetAdminCategoriesQuery, useGetAdminSermonQuery, useGetAdminSpeakersQuery, useGetReportsQuery } from "../../api/adminApi";
+import { useGetAdminCategoriesQuery, useGetAdminSermonQuery, useGetAdminSpeakersQuery, useGetReportsQuery, useSetSermonDurationMutation } from "../../api/adminApi";
 import { formatAgo, formatClock, formatDate, formatDateTime, plural, scriptureLabel } from "../../lib/format";
 import { ADMIN_ROUTES } from "../../lib/routes";
 import type { AdminSermon } from "../../types";
@@ -43,6 +43,14 @@ function SermonDetails({ sermon }: { sermon: AdminSermon }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const { data: speakers = [] } = useGetAdminSpeakersQuery();
   const { data: categories = [] } = useGetAdminCategoriesQuery();
+  const [setDuration] = useSetSermonDurationMutation();
+  // A sermon uploaded without a length gets it from its recording, saved once.
+  const savedLength = useRef(false);
+  const saveLength = (seconds: number) => {
+    if (savedLength.current || sermon.durationSeconds) return;
+    savedLength.current = true;
+    void setDuration({ id: sermon.id, seconds });
+  };
 
   const speaker = speakers.find((s) => s.id === sermon.speakerId);
   const sermonCategories = sermon.categoryIds.map((id) => categories.find((c) => c.id === id)).filter((c) => c !== undefined);
@@ -151,7 +159,7 @@ function SermonDetails({ sermon }: { sermon: AdminSermon }) {
         </div>
 
         <aside className="flex flex-col gap-6" aria-label="Recording and publishing">
-          <AudioCard sermonId={sermon.id} hasAudio={sermon.hasAudio} fileName={sermon.audioFileName} durationSeconds={sermon.durationSeconds} />
+          <AudioCard sermonId={sermon.id} hasAudio={sermon.hasAudio} fileName={sermon.audioFileName} durationSeconds={sermon.durationSeconds} onDuration={saveLength} />
 
           <Card aria-labelledby="publishing-title" className="flex flex-col gap-4 p-5">
             <h2 id="publishing-title" className="text-base font-semibold text-foreground">

@@ -1,11 +1,16 @@
 import { createApi, fetchBaseQuery, type BaseQueryFn, type FetchArgs, type FetchBaseQueryError } from "@reduxjs/toolkit/query/react";
+import { findBook } from "@/features/bible/lib/books";
+import { apiBookName, apiScripture, isScriptureSearch } from "@/features/sermons/lib/bibleBooks";
 import { API_BASE_URL } from "@/lib/api/auth/apiBase";
 import { env } from "@/lib/env";
 import { clearAdminSession, getAdminAccessToken, saveAdminSession } from "../lib/adminSession";
+import { chapterLength } from "../lib/chapterLength";
+import { audioContentType, UNKNOWN_LENGTH } from "../lib/files";
+import { bumpLibraryVersion } from "../lib/libraryVersion";
 import type {
   AdminCategory,
-  AdminLoginResult,
   AdminOverview,
+  AdminScripture,
   AdminSermon,
   AdminSermonInput,
   AdminSermonPage,
@@ -17,12 +22,16 @@ import type {
   CategoryInput,
   Curation,
   HistoryEntry,
+  ListeningActivity,
+  ListeningPeriod,
   Listener,
   ListenerPage,
   ListenerAction,
   ListenerStatus,
+  MissingInfo,
   ReportGroup,
   ReportStatus,
+  SermonStatus,
   SermonStatusFilter,
   SpeakerInput,
 } from "../types";
@@ -39,19 +48,67 @@ const httpAdminQuery: AdminBaseQuery = fetchBaseQuery({
   },
 });
 
-// TODO(backend): no admin endpoint is live yet, so with the mock on (NEXT_PUBLIC_USE_MOCK_API) every one is answered
-// in the browser (src/lib/api/mock/handlers/admin), starting from the live API's catalogue. With it off they go to
-// the API, which will answer 404 until it has them.
+// With the mock on (NEXT_PUBLIC_USE_MOCK_API), endpoints not yet integrated are answered in the browser
+// (src/lib/api/mock/handlers/admin), starting from the live API's catalogue.
 const mockAdminQuery: AdminBaseQuery = async (args, api, extraOptions) =>
   (await import("@/lib/api/mock/mockBaseQuery")).mockBaseQuery(args, api, extraOptions);
 
-const rawAdminQuery = env.NEXT_PUBLIC_USE_MOCK_API ? mockAdminQuery : httpAdminQuery;
+// Admin calls already integrated with the real GodsWheel API, as "METHOD /path"; ":name" stands for one path
+// segment. They go to the API even while the mock answers the rest. Add each one here as it's wired up.
+export const ADMIN_LIVE_ENDPOINTS = [
+  "POST /admin/auth/login",
+  "GET /admin/auth/me",
+  "POST /admin/auth/logout",
+  "GET /categories",
+  "GET /categories/:id/sermon-count",
+  "POST /admin/categories",
+  "PATCH /admin/categories/:id",
+  "DELETE /admin/categories/:id",
+  "GET /speakers",
+  // Only to count a speaker's sermons (with an admin token it counts drafts and scheduled ones too).
+  "GET /sermons",
+  "POST /admin/speakers",
+  "PATCH /admin/speakers/:id",
+  "DELETE /admin/speakers/:id",
+  "GET /sermons/:id",
+  "GET /sermons/:id/thumbnail",
+  "POST /admin/sermons/uploads",
+  "POST /admin/sermons/uploads/:id/audio",
+  "POST /admin/sermons/uploads/:id/thumbnail",
+  "POST /admin/sermons/uploads/:id/finalize",
+  "PATCH /admin/sermons/:id",
+  "DELETE /admin/sermons/bulk",
+  "GET /admin/dashboard/overview",
+  "GET /admin/dashboard/listening-activity",
+];
+
+const ADMIN_LIVE_PATTERNS = ADMIN_LIVE_ENDPOINTS.map(
+  (endpoint) => new RegExp(`^${endpoint.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/:[A-Za-z]+/g, "[^/]+")}$`)
+);
+
+const requestOf = (args: string | FetchArgs) => ({
+  url: (typeof args === "string" ? args : args.url).split("?")[0],
+  method: (typeof args === "string" ? "GET" : (args.method ?? "GET")).toUpperCase(),
+});
+
+export function isAdminLiveEndpoint(args: string | FetchArgs): boolean {
+  const { url, method } = requestOf(args);
+  return ADMIN_LIVE_PATTERNS.some((pattern) => pattern.test(`${method} ${url}`));
+}
+
+const rawAdminQuery: AdminBaseQuery = env.NEXT_PUBLIC_USE_MOCK_API
+  ? (args, api, extraOptions) => (isAdminLiveEndpoint(args) ? httpAdminQuery : mockAdminQuery)(args, api, extraOptions)
+  : httpAdminQuery;
+
+const LIBRARY_CHANGE = /^\/admin\/(categories|speakers)(\/|$)/;
 
 // A 401 means the admin session is over (signed out elsewhere, or revoked): forget it here, so AdminGuard sends the
 // admin to sign in.
 const adminBaseQuery: AdminBaseQuery = async (args, api, extraOptions) => {
   const result = await rawAdminQuery(args, api, extraOptions);
-  const url = typeof args === "string" ? args : args.url;
+  const { url, method } = requestOf(args);
+  // Before the refetches this change sets off, so the mock's screens already see the new categories and speakers.
+  if (!result.error && method !== "GET" && LIBRARY_CHANGE.test(url)) bumpLibraryVersion();
   if (result.error?.status === 401 && url !== "/admin/auth/login") {
     clearAdminSession();
     // The session check re-runs and, with no session left, answers null. (It's the check itself: nothing to re-run.)
@@ -62,9 +119,286 @@ const adminBaseQuery: AdminBaseQuery = async (args, api, extraOptions) => {
 
 const TAGS = ["Session", "Sermons", "Library", "Curation", "Users", "Reports", "History"] as const;
 
-interface Paged<T> {
+// ---- The API's shapes ----
+
+// GET /admin/dashboard/overview. A play counts once someone has listened for 30 seconds.
+interface ApiDashboardOverview {
+  published_sermons?: number;
+  publishedSermons?: number;
+  categories?: number;
+  plays_this_week?: number;
+  playsThisWeek?: number;
+  new_listeners_this_week?: number;
+  newListenersThisWeek?: number;
+}
+
+interface ApiListeningDay {
+  date: string;
+  plays?: number;
+  minutes_listened?: number;
+  minutesListened?: number;
+  completion_rate?: number;
+  completionRate?: number;
+}
+
+// GET /admin/dashboard/listening-activity.
+interface ApiListeningActivity {
+  period?: string;
+  metrics?: {
+    total_plays?: number;
+    totalPlays?: number;
+    total_minutes_listened?: number;
+    totalMinutesListened?: number;
+    completion_rate?: number;
+    completionRate?: number;
+  };
+  daily_activity?: ApiListeningDay[];
+  dailyActivity?: ApiListeningDay[];
+}
+
+// The docs give these in snake_case, but the API has answered camelCase elsewhere (the listener's sign-in, the
+// category sermon count), so both are read.
+interface ApiAdmin {
+  id: string;
+  email: string;
+  full_name?: string;
+  fullName?: string;
+}
+
+interface ApiAdminSession {
+  access_token?: string;
+  accessToken?: string;
+  admin?: ApiAdmin;
+  user?: ApiAdmin;
+}
+
+interface ApiCategory {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string | null;
+}
+
+interface ApiSpeaker {
+  id: string;
+  name: string;
+  bio?: string | null;
+  imageUrl?: string | null;
+}
+
+interface ApiPage<T> {
   data: T[];
-  meta: { page: number; pageSize: number; total: number; totalPages: number; counts: Record<SermonStatusFilter, number> };
+  meta: { page: number; limit: number; hasNextPage: boolean; totalEntries: number; totalPages: number };
+}
+
+// The API answers camelCase (startVerse); its docs say start_verse, which is what it's sent.
+interface ApiScripture {
+  book: string;
+  chapter: number;
+  startVerse?: number | null;
+  endVerse?: number | null;
+  start_verse?: number | null;
+  end_verse?: number | null;
+}
+
+// An item of GET /sermons, or (with the fields after thumbnailUrl) GET /sermons/{id}. With an admin token both
+// include drafts and scheduled sermons.
+interface ApiSermon {
+  id: string;
+  title: string;
+  status: SermonStatus;
+  speaker?: { id: string; name: string } | null;
+  categories?: { id: string }[] | null;
+  durationSeconds?: number | null;
+  publishedAt?: string | null;
+  thumbnailUrl?: string | null;
+  description?: string | null;
+  language?: string | null;
+  source?: string | null;
+  scriptures?: ApiScripture[] | null;
+  audioUrl?: string | null;
+  updatedAt?: string | null;
+}
+
+interface ApiScriptureInput {
+  book: string;
+  chapter: number;
+  start_verse: number;
+  end_verse: number;
+}
+
+const toAdminUser = (admin: ApiAdmin): AdminUser => ({ id: admin.id, fullName: admin.full_name ?? admin.fullName ?? "", email: admin.email, role: "admin" });
+
+const toCategory = (category: ApiCategory, sermonCount = 0): AdminCategory => ({
+  id: category.id,
+  name: category.name,
+  slug: category.slug,
+  description: category.description?.trim() ?? "",
+  sermonCount,
+});
+
+const toSpeaker = (speaker: ApiSpeaker, sermonCount = 0): AdminSpeaker => ({
+  id: speaker.id,
+  name: speaker.name,
+  bio: speaker.bio?.trim() ?? "",
+  imageUrl: speaker.imageUrl || null,
+  sermonCount,
+});
+
+// A sermon as the admin screens hold it. The API keeps no file name or editor, and summaries carry no description,
+// so a description only counts as missing on a full record.
+function toAdminSermon(api: ApiSermon): AdminSermon {
+  const categoryIds = (api.categories ?? []).map((category) => category.id);
+  const description = api.description?.trim() ?? "";
+  const missing: MissingInfo[] = [];
+  if (categoryIds.length === 0) missing.push("category");
+  if (!api.thumbnailUrl) missing.push("thumbnail");
+  if ("description" in api && !description) missing.push("description");
+  return {
+    id: api.id,
+    title: api.title,
+    speakerId: api.speaker?.id ?? null,
+    categoryIds,
+    durationSeconds: typeof api.durationSeconds === "number" && api.durationSeconds > 0 ? api.durationSeconds : null,
+    thumbnailUrl: api.thumbnailUrl || null,
+    description,
+    language: api.language?.trim() || "English",
+    source: api.source?.trim() ?? "",
+    scriptures: (api.scriptures ?? []).map((scripture) => {
+      const startVerse = scripture.startVerse ?? scripture.start_verse ?? undefined;
+      const endVerse = scripture.endVerse ?? scripture.end_verse ?? startVerse;
+      return { book: findBook(scripture.book)?.name ?? scripture.book, chapter: scripture.chapter, ...(startVerse && { startVerse, endVerse }) };
+    }),
+    audioFileName: null,
+    // The API won't create a sermon without its recording.
+    hasAudio: true,
+    status: api.status,
+    publishedAt: api.publishedAt ?? null,
+    updatedAt: api.updatedAt ?? api.publishedAt ?? "",
+    updatedBy: null,
+    missing,
+  };
+}
+
+type Failure = { error: FetchBaseQueryError };
+const failure = (status: number, code: string, message: string): Failure => ({ error: { status, data: { error: { code, message } } } });
+
+// Passages as the API takes them: a verse range always, so a whole chapter is sent as verse 1 to its last.
+async function toApiScriptures(scriptures: AdminScripture[]): Promise<ApiScriptureInput[] | Failure> {
+  const result: ApiScriptureInput[] = [];
+  for (const scripture of scriptures) {
+    const book = apiBookName(scripture.book);
+    if (scripture.startVerse) {
+      result.push({ book, chapter: scripture.chapter, start_verse: scripture.startVerse, end_verse: scripture.endVerse ?? scripture.startVerse });
+      continue;
+    }
+    const last = await chapterLength(scripture.book, scripture.chapter);
+    if (!last) return failure(422, "unknown_chapter", `Couldn't look up ${scripture.book} ${scripture.chapter}. Choose its verses instead.`);
+    result.push({ book, chapter: scripture.chapter, start_verse: 1, end_verse: last });
+  }
+  return result;
+}
+
+// "2026-12-25" and "04:00 PM", in UTC, as an upload's schedule is given.
+function utcSchedule(iso: string) {
+  const date = new Date(iso);
+  const hours = date.getUTCHours();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return {
+    scheduled_date: date.toISOString().slice(0, 10),
+    scheduled_time: `${pad(hours % 12 || 12)}:${pad(date.getUTCMinutes())} ${hours < 12 ? "AM" : "PM"}`,
+  };
+}
+
+const upload = (url: string, file: Blob, name: string): FetchArgs => {
+  const form = new FormData();
+  form.append("file", file, name);
+  return { url, method: "POST", body: form };
+};
+
+type Fetch = (args: string | FetchArgs) => ReturnType<AdminBaseQuery>;
+type Result<T> = { data: T } | { error: FetchBaseQueryError };
+
+const wholeSeconds = (seconds: number) => Math.max(1, Math.round(seconds));
+
+// Every page of a paginated list (the API gives at most 100 a page).
+async function allPages<T>(fetch: Fetch, url: string): Promise<Result<T[]>> {
+  const items: T[] = [];
+  for (let page = 1; page <= 20; page++) {
+    const result = await fetch({ url, params: { page, limit: 100 } });
+    if (result.error) return { error: result.error };
+    const { data, meta } = result.data as ApiPage<T>;
+    items.push(...data);
+    if (!meta.hasNextPage) break;
+  }
+  return { data: items };
+}
+
+// Runs a lookup for every item, stopping at the first failure.
+async function eachOf<T, R>(items: T[], lookup: (item: T) => Promise<Result<R>>): Promise<Result<R[]>> {
+  const results = await Promise.all(items.map(lookup));
+  const failed = results.find((result) => "error" in result);
+  if (failed && "error" in failed) return { error: failed.error };
+  return { data: results.map((result) => (result as { data: R }).data) };
+}
+
+const SERMON_PAGE_SIZE = 20;
+
+const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : null);
+
+// The docs don't say whether a completion rate is a fraction (0.42) or a percentage (42); read both, as 0 to 100.
+const percent = (value: number | undefined) => {
+  if (typeof value !== "number" || !Number.isFinite(value)) return 0;
+  return Math.min(100, Math.max(0, value <= 1 ? value * 100 : value));
+};
+
+export function toListeningActivity(api: ApiListeningActivity, asked: ListeningPeriod): ListeningActivity {
+  const metrics = api.metrics ?? {};
+  return {
+    period: api.period === "this_week" || api.period === "last_30_days" ? api.period : asked,
+    totalPlays: metrics.total_plays ?? metrics.totalPlays ?? 0,
+    minutesListened: metrics.total_minutes_listened ?? metrics.totalMinutesListened ?? 0,
+    completionRate: percent(metrics.completion_rate ?? metrics.completionRate),
+    days: (api.daily_activity ?? api.dailyActivity ?? [])
+      .map((day) => ({
+        date: day.date,
+        plays: day.plays ?? 0,
+        minutesListened: day.minutes_listened ?? day.minutesListened ?? 0,
+        completionRate: percent(day.completion_rate ?? day.completionRate),
+      }))
+      .sort((a, b) => a.date.localeCompare(b.date)),
+  };
+}
+
+// GET /sermons's filters for the admin list. The API searches titles and descriptions; a passage typed in the box
+// ("Romans 8") goes to its scripture filter instead.
+function sermonFilters({ q, speakerId, categoryId }: Pick<AdminSermonQuery, "q" | "speakerId" | "categoryId">) {
+  const typed = q?.trim();
+  return {
+    ...(typed && (isScriptureSearch(typed) ? { scripture: apiScripture(typed) } : { search: typed })),
+    ...(speakerId && { speaker_id: speakerId }),
+    ...(categoryId && { category_id: categoryId }),
+  };
+}
+
+const COUNTED: Exclude<SermonStatusFilter, "missing">[] = ["all", "published", "draft", "scheduled"];
+
+// How many sermons each status tab would show, ignoring the other filters (a one-row page of each).
+async function statusCounts(fetch: Fetch): Promise<Result<Record<SermonStatusFilter, number>>> {
+  const totals = await eachOf(COUNTED, async (status): Promise<Result<number>> => {
+    const result = await fetch({ url: "/sermons", params: { page: 1, limit: 1, ...(status !== "all" && { status }) } });
+    if (result.error) return { error: result.error };
+    return { data: (result.data as ApiPage<unknown>).meta.totalEntries };
+  });
+  if ("error" in totals) return totals;
+  return { data: { ...(Object.fromEntries(COUNTED.map((status, index) => [status, totals.data[index]])) as Record<SermonStatusFilter, number>), missing: 0 } };
+}
+
+export interface SermonUpload {
+  input: AdminSermonInput;
+  audio: File;
+  // The cropped artwork, if any.
+  thumbnail?: Blob | null;
 }
 
 // Everything an admin change could alter, refreshed after each one (the dashboard counts and History included).
@@ -77,10 +411,33 @@ export const adminApi = createApi({
   endpoints: (builder) => ({
     // ---- Session ----
     adminSignIn: builder.mutation<AdminUser, AdminSignInRequest>({
-      query: (body) => ({ url: "/admin/auth/login", method: "POST", body }),
-      transformResponse: ({ data }: { data: AdminLoginResult }) => {
-        saveAdminSession(data.accessToken, data.admin);
-        return data.admin;
+      async queryFn(body, _api, _extraOptions, fetch) {
+        const result = await fetch({ url: "/admin/auth/login", method: "POST", body });
+        if (result.error) return { error: result.error };
+        const session = (result.data as { data?: ApiAdminSession } | null)?.data;
+        const token = session?.access_token ?? session?.accessToken;
+        const apiAdmin = session?.admin ?? session?.user;
+        // Without these nothing could be saved, and the admin would be left on the sign-in page with no reason given.
+        if (!token || !apiAdmin?.id) {
+          return {
+            error: {
+              status: 502,
+              data: { error: { code: "unexpected_session", message: "The server accepted the sign-in but didn't send a session back. Try again, or tell the API team." } },
+            },
+          };
+        }
+        saveAdminSession(token, toAdminUser(apiAdmin));
+        // Checked straight away, as every admin page will: if the API won't take this token for the admin side, the
+        // reason shows here rather than the admin being sent back to this form without one.
+        const check = await fetch("/admin/auth/me");
+        if (check.error) {
+          clearAdminSession();
+          return { error: check.error };
+        }
+        const data = (check.data as { data: ApiAdmin | { admin: ApiAdmin } }).data;
+        const admin = toAdminUser("admin" in data ? data.admin : data);
+        saveAdminSession(token, admin);
+        return { data: admin };
       },
       invalidatesTags: ["Session"],
     }),
@@ -89,9 +446,14 @@ export const adminApi = createApi({
       async queryFn(_arg, _api, _extraOptions, fetch) {
         if (!getAdminAccessToken()) return { data: null };
         const result = await fetch("/admin/auth/me");
-        if (result.error?.status === 401) return { data: null };
+        // 403: the token is good but isn't an admin's (a listener's, say), so it can't be used here.
+        if (result.error?.status === 401 || result.error?.status === 403) {
+          clearAdminSession();
+          return { data: null };
+        }
         if (result.error) return { error: result.error };
-        return { data: (result.data as { data: AdminUser }).data };
+        const data = (result.data as { data: ApiAdmin | { admin: ApiAdmin } }).data;
+        return { data: toAdminUser("admin" in data ? data.admin : data) };
       },
       providesTags: ["Session"],
     }),
@@ -107,76 +469,258 @@ export const adminApi = createApi({
     }),
 
     // ---- Dashboard ----
+    // The counts, plays and new listeners come from the API's dashboard overview; what needs attention is worked out
+    // from the whole catalogue. Open reports still come from the in-browser mock (no live endpoint is wired up for
+    // them yet), and summaries carry no description, so placeholder descriptions aren't counted. If the stats fail,
+    // the rest of the dashboard still shows, with the counts worked out here.
     getOverview: builder.query<AdminOverview, void>({
-      query: () => "/admin/overview",
-      transformResponse: ({ data }: { data: AdminOverview }) => data,
+      async queryFn(_arg, _api, _extraOptions, fetch) {
+        const [sermons, speakers, categories, stats] = await Promise.all([
+          allPages<ApiSermon>(fetch, "/sermons"),
+          allPages<ApiSpeaker>(fetch, "/speakers"),
+          allPages<ApiCategory>(fetch, "/categories"),
+          fetch("/admin/dashboard/overview"),
+        ]);
+        if ("error" in sermons) return sermons;
+        if ("error" in speakers) return speakers;
+        if ("error" in categories) return categories;
+        const all = sermons.data.map(toAdminSermon);
+        const published = all.filter((sermon) => sermon.status === "published").sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
+        const noCategory = all.filter((sermon) => sermon.missing.includes("category"));
+        const reports = await fetch("/admin/overview");
+        const openReports = reports.error ? { count: 0, oldestAt: null } : (reports.data as { data: AdminOverview }).data.attention.openReports;
+        const live: ApiDashboardOverview = stats.error ? {} : ((stats.data as { data?: ApiDashboardOverview }).data ?? {});
+        return {
+          data: {
+            publishedCount: count(live.published_sermons ?? live.publishedSermons) ?? published.length,
+            speakerCount: speakers.data.length,
+            categoryCount: count(live.categories) ?? categories.data.length,
+            playsThisWeek: count(live.plays_this_week ?? live.playsThisWeek),
+            newListenersThisWeek: count(live.new_listeners_this_week ?? live.newListenersThisWeek),
+            attention: {
+              noCategory: { count: noCategory.length, examples: noCategory.slice(0, 3).map((sermon) => sermon.title) },
+              noThumbnail: { count: all.filter((sermon) => sermon.missing.includes("thumbnail")).length },
+              placeholderDescriptions: { count: 0 },
+              openReports,
+            },
+            recentlyPublished: published.slice(0, 3),
+          },
+        };
+      },
       providesTags: ["Sermons", "Library", "Reports"],
     }),
 
+    // Plays, minutes listened and completion rate, by day, for this week or the last 30 days.
+    getListeningActivity: builder.query<ListeningActivity, ListeningPeriod>({
+      query: (period) => ({ url: "/admin/dashboard/listening-activity", params: { period } }),
+      transformResponse: (response: { data?: ApiListeningActivity }, _meta, period) => toListeningActivity(response.data ?? {}, period),
+    }),
+
     // ---- Sermons ----
+    // A page of sermons, drafts and scheduled ones included. "missing" (from the dashboard's links) is filtered here,
+    // over the whole catalogue, since the API has no such filter.
     getAdminSermons: builder.query<AdminSermonPage, AdminSermonQuery & { pageSize?: number }>({
-      query: ({ status = "all", missing, q, speakerId, categoryId, page = 1, pageSize }) => ({
-        url: "/admin/sermons",
-        params: {
-          status,
-          page,
-          ...(status === "missing" && missing && { missing }),
-          ...(q?.trim() && { q: q.trim() }),
-          ...(speakerId && { speaker_id: speakerId }),
-          ...(categoryId && { category_id: categoryId }),
-          ...(pageSize && { limit: pageSize }),
-        },
-      }),
-      transformResponse: ({ data, meta }: Paged<AdminSermon>): AdminSermonPage => ({ items: data, ...meta }),
+      async queryFn({ status = "all", missing, q, speakerId, categoryId, page = 1, pageSize = SERMON_PAGE_SIZE }, _api, _extraOptions, fetch) {
+        const filters = sermonFilters({ q, speakerId, categoryId });
+        const counts = await statusCounts(fetch);
+        if ("error" in counts) return counts;
+        if (status === "missing") {
+          const everything = await allPages<ApiSermon>((args) => fetch({ ...(args as FetchArgs), params: { ...(args as FetchArgs).params, ...filters } }), "/sermons");
+          if ("error" in everything) return everything;
+          const matching = everything.data.map(toAdminSermon).filter((sermon) => (missing ? sermon.missing.includes(missing) : sermon.missing.length > 0));
+          const totalPages = Math.max(1, Math.ceil(matching.length / pageSize));
+          return {
+            data: {
+              items: matching.slice((page - 1) * pageSize, page * pageSize),
+              page,
+              pageSize,
+              total: matching.length,
+              totalPages,
+              counts: { ...counts.data, missing: matching.length },
+            },
+          };
+        }
+        const result = await fetch({ url: "/sermons", params: { page, limit: pageSize, sort: "newest", ...(status !== "all" && { status }), ...filters } });
+        if (result.error) return { error: result.error };
+        const { data, meta } = result.data as ApiPage<ApiSermon>;
+        return {
+          data: { items: data.map(toAdminSermon), page: meta.page, pageSize: meta.limit, total: meta.totalEntries, totalPages: Math.max(1, meta.totalPages), counts: counts.data },
+        };
+      },
       providesTags: ["Sermons"],
     }),
     getAdminSermon: builder.query<AdminSermon, string>({
-      query: (id) => `/admin/sermons/${encodeURIComponent(id)}`,
-      transformResponse: ({ data }: { data: AdminSermon }) => data,
+      async queryFn(id, _api, _extraOptions, fetch) {
+        const result = await fetch(`/sermons/${encodeURIComponent(id)}`);
+        if (result.error) return { error: result.error };
+        const sermon = toAdminSermon((result.data as { data: ApiSermon }).data);
+        // An uploaded thumbnail may be a storage key rather than an address: ask for one the browser can show.
+        if (sermon.thumbnailUrl && !/^(https?:|data:)/i.test(sermon.thumbnailUrl)) {
+          const thumbnail = await fetch(`/sermons/${encodeURIComponent(id)}/thumbnail`);
+          const url = (thumbnail.data as { data?: { url?: string } } | undefined)?.data?.url;
+          sermon.thumbnailUrl = url ?? null;
+        }
+        return { data: sermon };
+      },
       providesTags: ["Sermons"],
     }),
-    createSermon: builder.mutation<AdminSermon, AdminSermonInput>({
-      query: (body) => ({ url: "/admin/sermons", method: "POST", body }),
-      transformResponse: ({ data }: { data: AdminSermon }) => data,
+    // Uploads a new sermon: declares it (with the recording's length, which the API doesn't work out itself), sends
+    // the recording (and artwork), then finalizes. The API creates the sermon in the background, so it reaches the
+    // list a few seconds later. The bulk upload sends each sermon through here too.
+    createSermon: builder.mutation<{ uploadId: string }, SermonUpload>({
+      async queryFn({ input, audio, thumbnail }, _api, _extraOptions, fetch) {
+        const contentType = audioContentType(audio);
+        if (!contentType) return failure(422, "unsupported_audio", "Use an MP3, M4A or WAV file.");
+        // The API needs the recording's length (whole seconds, at least 1), so nothing goes up without one.
+        if (!input.durationSeconds || input.durationSeconds <= 0) return failure(422, "unknown_length", UNKNOWN_LENGTH);
+        const scriptures = await toApiScriptures(input.scriptures);
+        if ("error" in scriptures) return scriptures;
+        const thumbnailType = thumbnail ? thumbnail.type || "image/jpeg" : null;
+        const thumbnailName = `thumbnail.${thumbnailType === "image/png" ? "png" : thumbnailType === "image/webp" ? "webp" : "jpg"}`;
+        const declared = await fetch({
+          url: "/admin/sermons/uploads",
+          method: "POST",
+          body: {
+            metadata: { language: input.language, speaker: input.speakerId, categories: input.categoryIds },
+            sermon: {
+              title: input.title,
+              description: input.description,
+              ...(input.source && { source: input.source }),
+              publication: input.status,
+              ...(input.status === "scheduled" && input.publishedAt && utcSchedule(input.publishedAt)),
+              scriptures,
+              audio: { filename: audio.name, content_type: contentType, size: audio.size, duration: wholeSeconds(input.durationSeconds) },
+              ...(thumbnail && { thumbnail: { filename: thumbnailName, content_type: thumbnailType, size: thumbnail.size } }),
+            },
+          },
+        });
+        if (declared.error) return { error: declared.error };
+        const data = (declared.data as { data?: { upload_id?: string; uploadId?: string; id?: string } } | null)?.data;
+        const uploadId = data?.upload_id ?? data?.uploadId ?? data?.id;
+        if (!uploadId) return failure(502, "unexpected_upload", "The server accepted the sermon but didn't say where to send the recording. Tell the API team.");
+        const base = `/admin/sermons/uploads/${encodeURIComponent(uploadId)}`;
+        const sentAudio = await fetch(upload(`${base}/audio`, audio, audio.name));
+        if (sentAudio.error) return { error: sentAudio.error };
+        if (thumbnail) {
+          const sentThumbnail = await fetch(upload(`${base}/thumbnail`, thumbnail, thumbnailName));
+          if (sentThumbnail.error) return { error: sentThumbnail.error };
+        }
+        const finalized = await fetch({ url: `${base}/finalize`, method: "POST" });
+        if (finalized.error) return { error: finalized.error };
+        return { data: { uploadId } };
+      },
+      // Looks again once the API has had time to create it.
+      async onQueryStarted(_upload, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+        } catch {
+          return;
+        }
+        for (const delay of [4_000, 12_000]) setTimeout(() => dispatch(adminApi.util.invalidateTags(["Sermons", "Library"])), delay);
+      },
       invalidatesTags: [...CHANGED],
     }),
-    updateSermon: builder.mutation<AdminSermon, { id: string; input: AdminSermonInput }>({
-      query: ({ id, input }) => ({ url: `/admin/sermons/${encodeURIComponent(id)}`, method: "PATCH", body: input }),
-      transformResponse: ({ data }: { data: AdminSermon }) => data,
+    // Changes the details. The recording and artwork can't be replaced through the API yet. Categories and passages
+    // are sent only when they differ from `before` (the API replaces them when sent, and has refused a sermon's own
+    // category IDs on edit).
+    updateSermon: builder.mutation<AdminSermon, { id: string; input: AdminSermonInput; before?: Pick<AdminSermonInput, "categoryIds" | "scriptures" | "durationSeconds"> }>({
+      async queryFn({ id, input, before }, _api, _extraOptions, fetch) {
+        const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+        const categoriesChanged = !before || !same(before.categoryIds, input.categoryIds);
+        const scripturesChanged = !before || !same(before.scriptures, input.scriptures);
+        const scriptures = scripturesChanged ? await toApiScriptures(input.scriptures) : [];
+        if ("error" in scriptures) return scriptures;
+        const result = await fetch({
+          url: `/admin/sermons/${encodeURIComponent(id)}`,
+          method: "PATCH",
+          body: {
+            title: input.title,
+            description: input.description,
+            source: input.source,
+            language: input.language,
+            ...(input.speakerId && { speaker_id: input.speakerId }),
+            ...(categoriesChanged && { category_ids: input.categoryIds }),
+            ...(scripturesChanged && { scriptures }),
+            ...(input.durationSeconds && input.durationSeconds !== before?.durationSeconds && { duration_seconds: wholeSeconds(input.durationSeconds) }),
+            publication: input.status,
+            ...(input.status === "scheduled" && input.publishedAt && { published_at: input.publishedAt }),
+          },
+        });
+        if (result.error) return { error: result.error };
+        return { data: toAdminSermon((result.data as { data: ApiSermon }).data) };
+      },
       invalidatesTags: [...CHANGED, "Curation"],
+    }),
+    // Saves a recording's length, read in the browser, on a sermon that has none.
+    setSermonDuration: builder.mutation<null, { id: string; seconds: number }>({
+      query: ({ id, seconds }) => ({ url: `/admin/sermons/${encodeURIComponent(id)}`, method: "PATCH", body: { duration_seconds: wholeSeconds(seconds) } }),
+      transformResponse: () => null,
+      invalidatesTags: ["Sermons"],
     }),
     deleteSermon: builder.mutation<null, string>({
-      query: (id) => ({ url: `/admin/sermons/${encodeURIComponent(id)}`, method: "DELETE" }),
+      query: (id) => ({ url: "/admin/sermons/bulk", method: "DELETE", body: { sermon_ids: [id] } }),
+      transformResponse: () => null,
       invalidatesTags: [...CHANGED, "Curation"],
     }),
+    // The API has no bulk edit, so each sermon is changed in turn; it stops at the first refusal.
     bulkUpdateSermons: builder.mutation<{ updated: number }, BulkSermonAction>({
-      query: (body) => ({ url: "/admin/sermons/bulk", method: "POST", body }),
-      transformResponse: ({ data }: { data: { updated: number } }) => data,
+      async queryFn(action, _api, _extraOptions, fetch) {
+        let updated = 0;
+        for (const id of action.ids) {
+          let body: Record<string, unknown>;
+          if (action.action === "set_category") {
+            // It becomes the main category; the sermon's others stay.
+            const current = await fetch(`/sermons/${encodeURIComponent(id)}`);
+            if (current.error) return { error: current.error };
+            const others = ((current.data as { data: ApiSermon }).data.categories ?? []).map((category) => category.id).filter((other) => other !== action.categoryId);
+            body = { category_ids: [action.categoryId, ...others] };
+          } else if (action.action === "change_speaker") body = { speaker_id: action.speakerId };
+          else body = { publication: action.action === "publish" ? "published" : "draft" };
+          const result = await fetch({ url: `/admin/sermons/${encodeURIComponent(id)}`, method: "PATCH", body });
+          if (result.error) {
+            if (updated === 0) return { error: result.error };
+            const reason = (result.error.data as { error?: { message?: string } } | undefined)?.error?.message;
+            return failure(Number(result.error.status) || 500, "partly_updated", `Changed ${updated} of ${action.ids.length} before one was refused${reason ? `: ${reason}` : "."}`);
+          }
+          updated++;
+        }
+        return { data: { updated } };
+      },
       invalidatesTags: [...CHANGED],
     }),
 
     // ---- Categories and speakers ----
+    // Every category, each with its sermon count (drafts and scheduled ones included, for an admin).
     getAdminCategories: builder.query<AdminCategory[], void>({
-      query: () => "/admin/categories",
-      transformResponse: ({ data }: { data: AdminCategory[] }) => data,
+      async queryFn(_arg, _api, _extraOptions, fetch) {
+        const list = await allPages<ApiCategory>(fetch, "/categories");
+        if ("error" in list) return list;
+        const counts = await eachOf(list.data, async (category): Promise<Result<number>> => {
+          const result = await fetch(`/categories/${encodeURIComponent(category.id)}/sermon-count`);
+          if (result.error) return { error: result.error };
+          // The docs say sermon_count; the API answers sermonCount.
+          const data = (result.data as { data?: { sermonCount?: number; sermon_count?: number } }).data;
+          return { data: data?.sermonCount ?? data?.sermon_count ?? 0 };
+        });
+        if ("error" in counts) return counts;
+        return { data: list.data.map((category, index) => toCategory(category, counts.data[index])) };
+      },
       providesTags: ["Library"],
     }),
     createCategory: builder.mutation<AdminCategory, CategoryInput>({
       query: (body) => ({ url: "/admin/categories", method: "POST", body }),
-      transformResponse: ({ data }: { data: AdminCategory }) => data,
+      transformResponse: ({ data }: { data: ApiCategory }) => toCategory(data),
       invalidatesTags: [...CHANGED],
     }),
     updateCategory: builder.mutation<AdminCategory, { id: string; input: CategoryInput }>({
       query: ({ id, input }) => ({ url: `/admin/categories/${encodeURIComponent(id)}`, method: "PATCH", body: input }),
-      transformResponse: ({ data }: { data: AdminCategory }) => data,
+      transformResponse: ({ data }: { data: ApiCategory }) => toCategory(data),
       invalidatesTags: [...CHANGED],
     }),
-    removeCategory: builder.mutation<null, { id: string; moveTo?: string }>({
-      query: ({ id, moveTo }) => ({
-        url: `/admin/categories/${encodeURIComponent(id)}`,
-        method: "DELETE",
-        params: moveTo ? { move_to: moveTo } : undefined,
-      }),
+    // The API refuses (409) while any sermon is still in it.
+    removeCategory: builder.mutation<null, string>({
+      query: (id) => ({ url: `/admin/categories/${encodeURIComponent(id)}`, method: "DELETE" }),
+      transformResponse: () => null,
       invalidatesTags: [...CHANGED],
     }),
     reorderCategories: builder.mutation<AdminCategory[], string[]>({
@@ -193,19 +737,37 @@ export const adminApi = createApi({
       },
       invalidatesTags: ["History"],
     }),
+    // Every speaker, each with their sermon count (the API has no count of its own, so it's a one-row page of
+    // their sermons: its total, drafts and scheduled ones included for an admin).
     getAdminSpeakers: builder.query<AdminSpeaker[], void>({
-      query: () => "/admin/speakers",
-      transformResponse: ({ data }: { data: AdminSpeaker[] }) => data,
+      async queryFn(_arg, _api, _extraOptions, fetch) {
+        const list = await allPages<ApiSpeaker>(fetch, "/speakers");
+        if ("error" in list) return list;
+        const counts = await eachOf(list.data, async (speaker): Promise<Result<number>> => {
+          const result = await fetch({ url: "/sermons", params: { speaker_id: speaker.id, page: 1, limit: 1 } });
+          if (result.error) return { error: result.error };
+          return { data: (result.data as ApiPage<unknown>).meta.totalEntries };
+        });
+        if ("error" in counts) return counts;
+        return { data: list.data.map((speaker, index) => toSpeaker(speaker, counts.data[index])) };
+      },
       providesTags: ["Library"],
     }),
-    createSpeaker: builder.mutation<AdminSpeaker, SpeakerInput>({
-      query: (body) => ({ url: "/admin/speakers", method: "POST", body }),
-      transformResponse: ({ data }: { data: AdminSpeaker }) => data,
+    createSpeaker: builder.mutation<AdminSpeaker, SpeakerInput & { imageUrl?: string | null }>({
+      query: ({ imageUrl, ...input }) => ({ url: "/admin/speakers", method: "POST", body: { ...input, ...(imageUrl && { imageUrl }) } }),
+      transformResponse: ({ data }: { data: ApiSpeaker }) => toSpeaker(data),
       invalidatesTags: [...CHANGED],
     }),
+    // imageUrl null takes the photo away.
     updateSpeaker: builder.mutation<AdminSpeaker, { id: string; input: SpeakerInput & { imageUrl?: string | null } }>({
       query: ({ id, input }) => ({ url: `/admin/speakers/${encodeURIComponent(id)}`, method: "PATCH", body: input }),
-      transformResponse: ({ data }: { data: AdminSpeaker }) => data,
+      transformResponse: ({ data }: { data: ApiSpeaker }) => toSpeaker(data),
+      invalidatesTags: [...CHANGED],
+    }),
+    // The API refuses (409) while any sermon is still theirs.
+    removeSpeaker: builder.mutation<null, string>({
+      query: (id) => ({ url: `/admin/speakers/${encodeURIComponent(id)}`, method: "DELETE" }),
+      transformResponse: () => null,
       invalidatesTags: [...CHANGED],
     }),
     mergeSpeakers: builder.mutation<AdminSpeaker, { fromId: string; intoId: string }>({
@@ -270,10 +832,12 @@ export const {
   useGetAdminSessionQuery,
   useAdminSignOutMutation,
   useGetOverviewQuery,
+  useGetListeningActivityQuery,
   useGetAdminSermonsQuery,
   useGetAdminSermonQuery,
   useCreateSermonMutation,
   useUpdateSermonMutation,
+  useSetSermonDurationMutation,
   useDeleteSermonMutation,
   useBulkUpdateSermonsMutation,
   useGetAdminCategoriesQuery,
@@ -284,6 +848,7 @@ export const {
   useGetAdminSpeakersQuery,
   useCreateSpeakerMutation,
   useUpdateSpeakerMutation,
+  useRemoveSpeakerMutation,
   useMergeSpeakersMutation,
   useGetCurationQuery,
   useSaveCurationMutation,

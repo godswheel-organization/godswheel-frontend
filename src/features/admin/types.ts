@@ -1,5 +1,6 @@
-// The admin side's records. TODO(backend): the GodsWheel API has no admin endpoints yet, so these shapes are this
-// app's proposal for them; the in-browser mock (src/lib/api/mock/handlers/admin) answers in exactly these shapes.
+// The admin side's records. Admin sign-in, categories and speakers come from the GodsWheel API (mapped in
+// api/adminApi.ts). TODO(backend): the rest have no API endpoint yet, so their shapes are this app's proposal; the
+// in-browser mock (src/lib/api/mock/handlers/admin) answers in exactly these shapes.
 
 import type { ReportReason } from "@/features/reports/types";
 
@@ -13,11 +14,6 @@ export interface AdminUser {
 export interface AdminSignInRequest {
   email: string;
   password: string;
-}
-
-export interface AdminLoginResult {
-  admin: AdminUser;
-  accessToken: string;
 }
 
 // ---- Sermons ----
@@ -141,6 +137,10 @@ export interface AdminOverview {
   publishedCount: number;
   speakerCount: number;
   categoryCount: number;
+  // From the API's listening stats: plays (at least 30 seconds listened) and new listener accounts this week. Null
+  // when the stats couldn't be loaded.
+  playsThisWeek: number | null;
+  newListenersThisWeek: number | null;
   attention: {
     noCategory: { count: number; examples: string[] };
     noThumbnail: { count: number };
@@ -148,6 +148,26 @@ export interface AdminOverview {
     openReports: { count: number; oldestAt: string | null };
   };
   recentlyPublished: AdminSermon[];
+}
+
+export type ListeningPeriod = "this_week" | "last_30_days";
+
+export interface ListeningDay {
+  // YYYY-MM-DD.
+  date: string;
+  plays: number;
+  minutesListened: number;
+  // 0 to 100.
+  completionRate: number;
+}
+
+export interface ListeningActivity {
+  period: ListeningPeriod;
+  totalPlays: number;
+  minutesListened: number;
+  // 0 to 100.
+  completionRate: number;
+  days: ListeningDay[];
 }
 
 // ---- Home and curation ----

@@ -16,6 +16,7 @@ import {
   useReorderCategoriesMutation,
   useUpdateCategoryMutation,
 } from "../../api/adminApi";
+import { ADMIN_FEATURES } from "../../lib/features";
 import { initials, plural } from "../../lib/format";
 import { ADMIN_ROUTES } from "../../lib/routes";
 import type { AdminCategory, AdminSpeaker } from "../../types";
@@ -25,6 +26,7 @@ import { describedBy, Field, Input, Select, TextArea } from "../ui/fields";
 import PageHeader from "../ui/PageHeader";
 import { adminErrorMessage, ErrorPanel, FormError, RowSkeletons } from "../ui/states";
 import { dangerButton, dangerSolidButton, iconButton, primaryButton, secondaryButton, smallButton } from "../ui/styles";
+import RemoveBlocked from "./RemoveBlocked";
 import SpeakerDialog from "./SpeakerDialog";
 
 // How sermons are grouped (the app's chips, in this order) and who preached them.
@@ -33,7 +35,11 @@ export default function LibraryScreen() {
     <>
       <PageHeader
         title="Categories & speakers"
-        subtitle="How sermons are grouped and who preached them. The order here is the order of the chips in the app."
+        subtitle={
+          ADMIN_FEATURES.categoryOrder
+            ? "How sermons are grouped and who preached them. The order here is the order of the chips in the app."
+            : "How sermons are grouped and who preached them."
+        }
       />
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
         <CategoriesCard />
@@ -97,6 +103,7 @@ function CategoriesCard() {
         <ol>
           {categories.map((category, index) => (
             <li key={category.id} className="flex items-center gap-3 border-b border-border px-4 py-3 last:border-b-0 sm:px-6">
+              {ADMIN_FEATURES.categoryOrder && (
               <div className="flex flex-col">
                 <button type="button" className={cn(iconButton, "size-7")} disabled={index === 0} onClick={() => move(index, -1)} aria-label={`Move ${category.name} up`}>
                   <ArrowUp className="size-4" aria-hidden />
@@ -111,7 +118,8 @@ function CategoriesCard() {
                   <ArrowDown className="size-4" aria-hidden />
                 </button>
               </div>
-              <span className="w-6 text-sm tabular-nums text-muted">{index + 1}</span>
+              )}
+              {ADMIN_FEATURES.categoryOrder && <span className="w-6 text-sm tabular-nums text-muted">{index + 1}</span>}
               <div className="min-w-0 flex-1">
                 <p className="truncate font-semibold text-foreground">{category.name}</p>
                 <p className="text-sm text-muted">{plural(category.sermonCount, "sermon")}</p>
@@ -124,20 +132,18 @@ function CategoriesCard() {
         </ol>
       )}
       {editing && categories && (
-        <CategoryDialog key={editing === "new" ? "new" : editing.id} category={editing === "new" ? undefined : editing} categories={categories} onClose={() => setEditing(null)} />
+        <CategoryDialog key={editing === "new" ? "new" : editing.id} category={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />
       )}
     </Card>
   );
 }
 
-function CategoryDialog({ category, categories, onClose }: { category?: AdminCategory; categories: AdminCategory[]; onClose: () => void }) {
+function CategoryDialog({ category, onClose }: { category?: AdminCategory; onClose: () => void }) {
   const [name, setName] = useState(category?.name ?? "");
   const [description, setDescription] = useState(category?.description ?? "");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
-  const others = categories.filter((c) => c.id !== category?.id);
-  const [moveTo, setMoveTo] = useState(others[0]?.id ?? "");
   const [create, { isLoading: creating }] = useCreateCategoryMutation();
   const [update, { isLoading: updating }] = useUpdateCategoryMutation();
   const [remove, { isLoading: deleting }] = useRemoveCategoryMutation();
@@ -167,7 +173,7 @@ function CategoryDialog({ category, categories, onClose }: { category?: AdminCat
     if (!category) return;
     setFormError(null);
     try {
-      await remove({ id: category.id, moveTo: category.sermonCount > 0 ? moveTo : undefined }).unwrap();
+      await remove(category.id).unwrap();
       toast.success(`Removed “${category.name}”`);
       onClose();
     } catch (failure) {
@@ -176,42 +182,37 @@ function CategoryDialog({ category, categories, onClose }: { category?: AdminCat
   };
 
   if (removing && category) {
-    const target = others.find((c) => c.id === moveTo);
+    // The API only removes an empty category: its sermons move to another one first, from the Sermons list.
+    if (category.sermonCount > 0) {
+      return (
+        <RemoveBlocked
+          title={`Remove “${category.name}”?`}
+          description={`${plural(category.sermonCount, "sermon")} ${category.sermonCount === 1 ? "is" : "are"} still in this category. Move ${category.sermonCount === 1 ? "it" : "them"} to another category first, so nothing disappears from the chips.`}
+          href={ADMIN_ROUTES.sermonsWith({ category: category.id })}
+          linkLabel={`Show ${category.sermonCount === 1 ? "its sermon" : "its sermons"}`}
+          onBack={() => setRemoving(false)}
+          onClose={onClose}
+        />
+      );
+    }
     return (
       <Dialog
         open
         onOpenChange={(open) => !open && onClose()}
         title={`Remove “${category.name}”?`}
-        description={
-          category.sermonCount > 0
-            ? `${plural(category.sermonCount, "sermon")} ${category.sermonCount === 1 ? "is" : "are"} in this category. Choose where ${category.sermonCount === 1 ? "it goes" : "they go"} first, so nothing disappears from the chips.`
-            : "No sermons are in this category, so nothing else changes."
-        }
+        description="No sermons are in this category, so nothing else changes."
         footer={
           <>
             <button type="button" className={secondaryButton} onClick={() => setRemoving(false)}>
               Cancel
             </button>
-            <button type="button" className={dangerSolidButton} disabled={deleting || (category.sermonCount > 0 && !target)} onClick={() => void confirmRemove()}>
-              {deleting ? "Removing…" : category.sermonCount > 0 ? "Move and remove" : "Remove category"}
+            <button type="button" className={dangerSolidButton} disabled={deleting} onClick={() => void confirmRemove()}>
+              {deleting ? "Removing…" : "Remove category"}
             </button>
           </>
         }
       >
-        <div className="flex flex-col gap-4 pb-2">
-          {formError && <FormError>{formError}</FormError>}
-          {category.sermonCount > 0 && (
-            <Field id="move-to" label="Move its sermons to">
-              <Select id="move-to" value={moveTo} onChange={(event) => setMoveTo(event.target.value)}>
-                {others.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          )}
-        </div>
+        {formError ? <div className="pb-2"><FormError>{formError}</FormError></div> : null}
       </Dialog>
     );
   }
@@ -221,7 +222,7 @@ function CategoryDialog({ category, categories, onClose }: { category?: AdminCat
       open
       onOpenChange={(open) => !open && onClose()}
       title={category ? `Edit “${category.name}”` : "New category"}
-      description={category ? `${plural(category.sermonCount, "sermon")} · its address in the app stays /sermons?category=${category.slug}` : "It's added at the end of the chips. Move it up from the list."}
+      description={category ? `${plural(category.sermonCount, "sermon")} · its address in the app stays /sermons?category=${category.slug}` : ADMIN_FEATURES.categoryOrder ? "It's added at the end of the chips. Move it up from the list." : "It's added at the end of the chips."}
       footer={
         <>
           <button type="button" className={secondaryButton} onClick={onClose}>
@@ -278,9 +279,11 @@ function SpeakersCard() {
         subtitle={speakers && plural(speakers.length, "speaker")}
         aside={
           <div className="flex gap-2">
-            <button type="button" className={smallButton} disabled={!speakers || speakers.length < 2} onClick={() => setMerging(true)}>
-              Merge
-            </button>
+            {ADMIN_FEATURES.speakerMerge && (
+              <button type="button" className={smallButton} disabled={!speakers || speakers.length < 2} onClick={() => setMerging(true)}>
+                Merge
+              </button>
+            )}
             <button type="button" className={smallButton} onClick={() => setEditing("new")}>
               <Plus className="size-4" aria-hidden />
               Add

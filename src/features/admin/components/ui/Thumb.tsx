@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import { cn } from "@/lib/utils/cn";
 
 // Soft tints for sermons without artwork, picked from the id so each keeps its colour.
@@ -9,12 +12,13 @@ function tintOf(id: string) {
   return TINTS[hash % TINTS.length];
 }
 
-// A sermon's artwork, or its tint while it has none.
+// A sermon's artwork, or its tint while it has none (or it won't load).
 export default function Thumb({ id, src, className }: { id: string; src?: string | null; className?: string }) {
-  return src ? (
+  const [failed, setFailed] = useState<string | null>(null);
+  return src && failed !== src ? (
     // Data URLs and any https host (the API's storage): next/image would need each host listed.
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt="" className={cn("size-11 shrink-0 rounded-[10px] object-cover", className)} />
+    <img src={src} alt="" onError={() => setFailed(src)} className={cn("size-11 shrink-0 rounded-[10px] object-cover", className)} />
   ) : (
     <span aria-hidden className={cn("block size-11 shrink-0 rounded-[10px]", className)} style={{ background: tintOf(id) }} />
   );

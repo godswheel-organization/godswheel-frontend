@@ -8,7 +8,7 @@ import { EmptyState, RowSkeletons } from "../ui/states";
 import Thumb from "../ui/Thumb";
 import SermonRowMenu from "./SermonRowMenu";
 
-// What a row says is missing, in red under the title.
+// What a sermon is missing, in words (the sermon page lists them).
 export function missingLabels(sermon: AdminSermon): string[] {
   return sermon.missing.map((item) =>
     item === "category" ? "No category" : item === "thumbnail" ? "No thumbnail" : sermon.description ? "Placeholder description" : "Description not written yet"
@@ -65,7 +65,6 @@ export default function SermonTable({ sermons, loading, categories, speakers, se
         <tbody>
           {sermons.map((sermon) => {
             const isSelected = selected.has(sermon.id);
-            const missing = missingLabels(sermon);
             const category = categoryName(sermon.categoryIds);
             return (
               <tr key={sermon.id} className={cn("border-b border-border last:border-b-0", isSelected ? "bg-brand-25" : "hover:bg-gray-25")}>
@@ -76,10 +75,9 @@ export default function SermonTable({ sermons, loading, categories, speakers, se
                   <div className="flex items-center gap-3.5">
                     <Thumb id={sermon.id} src={sermon.thumbnailUrl} />
                     <div className="min-w-0">
-                      <Link href={ADMIN_ROUTES.sermon(sermon.id)} className="block max-w-[22rem] truncate font-semibold text-foreground hover:underline">
+                      <Link href={ADMIN_ROUTES.sermon(sermon.id)} className="block max-w-[22rem] truncate text-[0.9375rem] font-semibold text-foreground hover:underline">
                         {sermon.title}
                       </Link>
-                      {missing.length > 0 && <p className="text-sm text-error-600">{missing.join(" · ")}</p>}
                     </div>
                   </div>
                 </td>

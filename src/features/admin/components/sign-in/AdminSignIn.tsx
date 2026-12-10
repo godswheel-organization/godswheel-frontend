@@ -4,12 +4,10 @@ import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Eye, EyeOff, KeyRound } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { z } from "zod";
 import { safeRedirect } from "@/features/auth/lib/safeRedirect";
 import { toApiError } from "@/lib/api/apiError";
-import { DEMO_ADMIN } from "@/lib/api/mock/demoAccount";
-import { env } from "@/lib/env";
 import { emailSchema } from "@/lib/validation/primitives";
 import { useHydrated } from "@/shared/hooks/useHydrated";
 import { useAdminSignInMutation, useGetAdminSessionQuery } from "../../api/adminApi";
@@ -53,7 +51,6 @@ export default function AdminSignIn() {
   const {
     register,
     handleSubmit,
-    setValue,
     formState: { errors, isSubmitting },
   } = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { email: "", password: "" } });
 
@@ -71,11 +68,6 @@ export default function AdminSignIn() {
       setFormError(signInErrorMessage(error));
     }
   });
-
-  const fillDemo = () => {
-    setValue("email", DEMO_ADMIN.email, { shouldValidate: true });
-    setValue("password", DEMO_ADMIN.password, { shouldValidate: true });
-  };
 
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center px-4 py-10">
@@ -133,20 +125,6 @@ export default function AdminSignIn() {
             </button>
           </form>
 
-          {env.NEXT_PUBLIC_USE_MOCK_API && (
-            <div className="mt-6 flex items-start gap-3 rounded-xl border border-brand-100 bg-brand-25 p-4 text-sm">
-              <KeyRound className="mt-0.5 size-4 shrink-0 text-brand-500" aria-hidden />
-              <div className="min-w-0 flex-1">
-                <p className="font-medium text-foreground">Demo admin (mock mode)</p>
-                <p className="mt-0.5 break-all text-muted">
-                  {DEMO_ADMIN.email} · {DEMO_ADMIN.password}
-                </p>
-                <button type="button" onClick={fillDemo} className={`${textLink} mt-2 text-sm`}>
-                  Fill in
-                </button>
-              </div>
-            </div>
-          )}
         </div>
 
         <p className="mt-6 text-center text-sm text-muted">

@@ -28,7 +28,11 @@ export const adminCurationRoutes: MockRoute[] = [
       if (!ctx) return catalogueUnavailable();
       const { state, adminName } = ctx;
       const details: Record<string, string[]> = {};
-      const published = (id: string) => state.sermons.some((s) => s.id === id && s.status === "published");
+      // Sermons now come from the live API, so one this copy doesn't know is taken as the picker offered it (published).
+      const published = (id: string) => {
+        const known = state.sermons.find((s) => s.id === id);
+        return known ? known.status === "published" : id.length > 0;
+      };
 
       const lead = field(body, "lead");
       const mode = textField(lead, "mode") === "pick" ? "pick" : "newest";
