@@ -8,6 +8,7 @@ import type {
   ReportStatus,
 } from "@/features/admin/types";
 import type { ApiPage, ApiSermon, ApiSermonSummary } from "@/features/sermons/lib/apiSermon";
+import { libraryVersion } from "@/features/admin/lib/libraryVersion";
 import { API_BASE_URL } from "../../../auth/apiBase";
 import { field, text, type MockContext } from "../../http";
 import { records, type StoredUser } from "../../records";
@@ -116,6 +117,65 @@ function toStoredScripture(scripture: NonNullable<ApiSermon["scriptures"]>[numbe
 }
 
 // The list gives summaries; descriptions and passages come with each sermon's full record.
+const toStoredCategory = (category: ApiCategory): StoredCategory => ({
+  id: category.id,
+  name: category.name,
+  slug: category.slug,
+  description: category.description?.trim() ?? "",
+});
+
+const toStoredSpeaker = (speaker: ApiSpeaker): StoredSpeaker => ({
+  id: speaker.id,
+  name: speaker.name,
+  bio: speaker.bio?.trim() ?? "",
+  imageUrl: speaker.imageUrl ?? null,
+});
+
+// The live categories and speakers, read again when one is changed through the API (libraryVersion) and otherwise
+// at most once a minute.
+const LIBRARY_TTL_MS = 60_000;
+let liveLibrary: { version: number; at: number; promise: Promise<Pick<Catalogue, "categories" | "speakers">> } | null = null;
+
+function loadLiveLibrary() {
+  const version = libraryVersion();
+  if (!liveLibrary || liveLibrary.version !== version || Date.now() - liveLibrary.at > LIBRARY_TTL_MS) {
+    const promise = Promise.all([allPages<ApiCategory>("/categories"), allPages<ApiSpeaker>("/speakers")]).then(([categories, speakers]) => ({
+      categories: categories.map(toStoredCategory),
+      speakers: speakers.map(toStoredSpeaker),
+    }));
+    const entry = { version, at: Date.now(), promise };
+    liveLibrary = entry;
+    promise.catch(() => {
+      if (liveLibrary === entry) liveLibrary = null;
+    });
+  }
+  return liveLibrary.promise;
+}
+
+// Categories and speakers are managed on the real API now, so the mock's copy follows it: anything added there can
+// be chosen for a mock sermon, and a sermon loses a category or speaker the API no longer has. Before the mock is
+// seeded there's nothing to follow (seeding reads them live anyway); if the API can't be reached, the copy stays.
+export async function syncLiveLibrary(store: MockStore) {
+  const state = await store.get<AdminState>(STATE_KEY);
+  if (!state) return;
+  let live: Awaited<ReturnType<typeof loadLiveLibrary>>;
+  try {
+    live = await loadLiveLibrary();
+  } catch {
+    return;
+  }
+  if (JSON.stringify([state.categories, state.speakers]) === JSON.stringify([live.categories, live.speakers])) return;
+  const categoryIds = new Set(live.categories.map((category) => category.id));
+  const speakerIds = new Set(live.speakers.map((speaker) => speaker.id));
+  state.categories = live.categories;
+  state.speakers = live.speakers;
+  for (const sermon of state.sermons) {
+    sermon.categoryIds = sermon.categoryIds.filter((id) => categoryIds.has(id));
+    if (sermon.speakerId && !speakerIds.has(sermon.speakerId)) sermon.speakerId = null;
+  }
+  await store.set(STATE_KEY, state);
+}
+
 export async function loadLiveCatalogue(): Promise<Catalogue> {
   const [summaries, categories, speakers] = await Promise.all([
     allPages<ApiSermonSummary>("/sermons"),
@@ -124,18 +184,8 @@ export async function loadLiveCatalogue(): Promise<Catalogue> {
   ]);
   const full = await mapLimit(summaries, 6, (summary) => getJson<{ data: ApiSermon }>(`/sermons/${summary.id}`).then((r) => r.data));
   return {
-    categories: categories.map((category) => ({
-      id: category.id,
-      name: category.name,
-      slug: category.slug,
-      description: category.description?.trim() ?? "",
-    })),
-    speakers: speakers.map((speaker) => ({
-      id: speaker.id,
-      name: speaker.name,
-      bio: speaker.bio?.trim() ?? "",
-      imageUrl: speaker.imageUrl ?? null,
-    })),
+    categories: categories.map(toStoredCategory),
+    speakers: speakers.map(toStoredSpeaker),
     sermons: full.map((sermon) => ({
       id: sermon.id,
       title: sermon.title,

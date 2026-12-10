@@ -3,14 +3,16 @@
 import { useId, useState } from "react";
 import toast from "react-hot-toast";
 import { toApiError } from "@/lib/api/apiError";
-import { useCreateSpeakerMutation, useUpdateSpeakerMutation } from "../../api/adminApi";
+import { useCreateSpeakerMutation, useRemoveSpeakerMutation, useUpdateSpeakerMutation } from "../../api/adminApi";
 import { IMAGE_ACCEPT, squareThumbnail } from "../../lib/files";
 import { initials, plural } from "../../lib/format";
+import { ADMIN_ROUTES } from "../../lib/routes";
 import type { AdminSpeaker } from "../../types";
 import Dialog from "../ui/Dialog";
 import { describedBy, Field, Input, TextArea } from "../ui/fields";
 import { adminErrorMessage, FormError } from "../ui/states";
-import { primaryButton, secondaryButton, smallButton } from "../ui/styles";
+import { dangerButton, dangerSolidButton, primaryButton, secondaryButton, smallButton } from "../ui/styles";
+import RemoveBlocked from "./RemoveBlocked";
 
 interface SpeakerDialogProps {
   // Leave out to add a new speaker.
@@ -21,8 +23,8 @@ interface SpeakerDialogProps {
   onSaved?: (speaker: AdminSpeaker) => void;
 }
 
-// Adds a speaker or edits one: name, bio and photo. Used by Categories & speakers, and by the sermon forms' speaker
-// search when the speaker isn't there yet.
+// Adds a speaker or edits (or removes) one: name, bio and photo. Used by Categories & speakers, and by the sermon
+// forms' speaker search when the speaker isn't there yet.
 export default function SpeakerDialog({ speaker, initialName = "", onClose, onSaved }: SpeakerDialogProps) {
   const photoId = useId();
   const [name, setName] = useState(speaker?.name ?? initialName);
@@ -32,18 +34,16 @@ export default function SpeakerDialog({ speaker, initialName = "", onClose, onSa
   const [formError, setFormError] = useState<string | null>(null);
   const [create, { isLoading: creating }] = useCreateSpeakerMutation();
   const [update, { isLoading: updating }] = useUpdateSpeakerMutation();
+  const [remove, { isLoading: deleting }] = useRemoveSpeakerMutation();
+  const [removing, setRemoving] = useState(false);
 
   const save = async () => {
     setErrors({});
     setFormError(null);
     if (!name.trim()) return setErrors({ name: "Give the speaker's name." });
     try {
-      let saved: AdminSpeaker;
-      if (speaker) saved = await update({ id: speaker.id, input: { name: name.trim(), bio: bio.trim(), imageUrl } }).unwrap();
-      else {
-        saved = await create({ name: name.trim(), bio: bio.trim() }).unwrap();
-        if (imageUrl) saved = await update({ id: saved.id, input: { name: saved.name, bio: saved.bio, imageUrl } }).unwrap();
-      }
+      const input = { name: name.trim(), bio: bio.trim(), imageUrl };
+      const saved = speaker ? await update({ id: speaker.id, input }).unwrap() : await create(input).unwrap();
       toast.success(speaker ? "Speaker saved" : `Added ${saved.name}`);
       onSaved?.(saved);
       onClose();
@@ -53,6 +53,54 @@ export default function SpeakerDialog({ speaker, initialName = "", onClose, onSa
       setFormError(adminErrorMessage(failure));
     }
   };
+
+  const confirmRemove = async () => {
+    if (!speaker) return;
+    setFormError(null);
+    try {
+      await remove(speaker.id).unwrap();
+      toast.success(`Removed ${speaker.name}`);
+      onClose();
+    } catch (failure) {
+      setFormError(adminErrorMessage(failure));
+    }
+  };
+
+  if (removing && speaker) {
+    // The API only removes a speaker with no sermons: those go to someone else first, from the Sermons list.
+    if (speaker.sermonCount > 0) {
+      return (
+        <RemoveBlocked
+          title={`Remove ${speaker.name}?`}
+          description={`${plural(speaker.sermonCount, "sermon")} ${speaker.sermonCount === 1 ? "is" : "are"} still theirs. Give ${speaker.sermonCount === 1 ? "it" : "them"} another speaker first.`}
+          href={ADMIN_ROUTES.sermonsWith({ speaker: speaker.id })}
+          linkLabel={`Show ${speaker.sermonCount === 1 ? "their sermon" : "their sermons"}`}
+          onBack={() => setRemoving(false)}
+          onClose={onClose}
+        />
+      );
+    }
+    return (
+      <Dialog
+        open
+        onOpenChange={(open) => !open && onClose()}
+        title={`Remove ${speaker.name}?`}
+        description="They have no sermons, so nothing else changes."
+        footer={
+          <>
+            <button type="button" className={secondaryButton} onClick={() => setRemoving(false)}>
+              Cancel
+            </button>
+            <button type="button" className={dangerSolidButton} disabled={deleting} onClick={() => void confirmRemove()}>
+              {deleting ? "Removing…" : "Remove speaker"}
+            </button>
+          </>
+        }
+      >
+        {formError ? <div className="pb-2"><FormError>{formError}</FormError></div> : null}
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog
@@ -110,6 +158,21 @@ export default function SpeakerDialog({ speaker, initialName = "", onClose, onSa
         <Field id="speaker-bio" label="Bio (optional)" error={errors.bio}>
           <TextArea id="speaker-bio" rows={4} maxLength={400} value={bio} onChange={(event) => setBio(event.target.value)} />
         </Field>
+        {speaker && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-error-100 bg-error-25 p-4">
+            <p className="text-sm text-error-700">Remove this speaker from the app.</p>
+            <button
+              type="button"
+              className={dangerButton}
+              onClick={() => {
+                setFormError(null);
+                setRemoving(true);
+              }}
+            >
+              Remove speaker
+            </button>
+          </div>
+        )}
       </div>
     </Dialog>
   );

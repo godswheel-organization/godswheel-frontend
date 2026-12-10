@@ -1,7 +1,8 @@
 import type { BaseQueryFn, FetchArgs, FetchBaseQueryError } from "@reduxjs/toolkit/query/react";
-import { getAdminAccessToken } from "@/features/admin/lib/adminSession";
+import { getAdminAccessToken, getSavedAdmin } from "@/features/admin/lib/adminSession";
 import { getSessionIdentity, type SessionIdentity } from "../auth/accessToken";
-import { resolveAdminId } from "./handlers/admin/auth";
+import { linkLiveAdmin, resolveAdminId } from "./handlers/admin/auth";
+import { syncLiveLibrary } from "./handlers/admin/state";
 import { DEFAULT_SETTINGS, records } from "./records";
 import { handleMockRequest } from "./router";
 import { seedIfEmpty } from "./seed";
@@ -33,9 +34,14 @@ export const mockBaseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQu
   const identity = getSessionIdentity();
   if (identity) await linkLiveUser(db, identity);
 
-  // The admin side keeps its own session (features/admin/lib/adminSession.ts); its token is checked here.
+  // The admin side keeps its own session (features/admin/lib/adminSession.ts). Admin sign-in is live, so a token the
+  // mock never issued is the real API's, already checked by GET /admin/auth/me: that admin acts here too.
   const adminToken = getAdminAccessToken();
-  const adminId = adminToken ? await resolveAdminId(store, adminToken) : null;
+  const savedAdmin = getSavedAdmin();
+  const adminId = adminToken ? ((await resolveAdminId(store, adminToken)) ?? (savedAdmin ? await linkLiveAdmin(store, savedAdmin) : null)) : null;
+
+  // Categories and speakers are live: the mock's copy follows the API's, so its sermons use the same ones.
+  if (adminId && url.startsWith("/admin/")) await syncLiveLibrary(store);
 
   const response = await handleMockRequest(
     { url, method, params, body },

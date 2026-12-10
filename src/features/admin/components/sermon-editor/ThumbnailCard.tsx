@@ -6,10 +6,28 @@ import { IMAGE_ACCEPT, imageSize, MIN_THUMBNAIL_PX, squareThumbnail } from "../.
 import { Card } from "../ui/Card";
 import { smallButton } from "../ui/styles";
 
-// The sermon's artwork: square, cropped to the middle. Without one, listeners see the category's icon.
-export default function ThumbnailCard({ value, onChange }: { value: string | null; onChange: (dataUrl: string | null) => void }) {
+// The sermon's artwork: square, cropped to the middle. Without one, listeners see the category's icon. Without
+// onChange it's shown read-only, with the note.
+export default function ThumbnailCard({ value, onChange, note: readOnlyNote }: { value: string | null; onChange?: (dataUrl: string | null) => void; note?: string }) {
   const inputId = useId();
   const [note, setNote] = useState<string | null>(null);
+
+  if (!onChange) {
+    return (
+      <Card aria-labelledby="thumb-title" className="flex flex-col gap-4 p-5">
+        <h2 id="thumb-title" className="text-base font-semibold text-foreground">
+          Thumbnail
+        </h2>
+        {value ? (
+          // eslint-disable-next-line @next/next/no-img-element -- the API's storage address
+          <img src={value} alt="Current thumbnail" className="aspect-square w-full max-w-60 rounded-xl border border-border object-cover" />
+        ) : (
+          <p className="text-sm text-muted">No thumbnail. Listeners see the category&rsquo;s icon.</p>
+        )}
+        {readOnlyNote && <p className="text-xs text-muted">{readOnlyNote}</p>}
+      </Card>
+    );
+  }
 
   const pick = async (file: File) => {
     setNote(null);

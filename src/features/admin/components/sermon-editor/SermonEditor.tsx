@@ -14,6 +14,7 @@ import {
   useGetAdminSpeakersQuery,
   useUpdateSermonMutation,
 } from "../../api/adminApi";
+import { audioProblem, blobFromDataUrl, UNKNOWN_LENGTH } from "../../lib/files";
 import { formatDate, formatDateTime } from "../../lib/format";
 import { LANGUAGES } from "../../lib/languages";
 import { ADMIN_ROUTES } from "../../lib/routes";
@@ -73,6 +74,22 @@ const toLocalInput = (iso: string | null) => {
 };
 const fromLocalInput = (value: string) => (value ? new Date(value).toISOString() : null);
 
+// The API's names for fields in its validation errors, as the form's ("sermon.speaker" → speakerId).
+const API_FIELDS: Record<string, string> = {
+  speaker: "speakerId",
+  speaker_id: "speakerId",
+  categories: "categoryIds",
+  category_ids: "categoryIds",
+  published_at: "publishedAt",
+  scheduled_date: "publishedAt",
+  scheduled_time: "publishedAt",
+  publication: "status",
+};
+const formField = (apiField: string) => {
+  const name = apiField.replace(/^(sermon|metadata)\./, "").split(".")[0];
+  return API_FIELDS[name] ?? name;
+};
+
 // Upload a new sermon (no id) or edit one. The editor works on a copy; nothing changes until Save.
 export default function SermonEditor({ sermonId }: { sermonId?: string }) {
   const { data: sermon, isLoading, error, refetch } = useGetAdminSermonQuery(sermonId ?? "", { skip: !sermonId });
@@ -96,6 +113,8 @@ function EditorForm({ sermon }: { sermon?: AdminSermon }) {
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [dirty, setDirty] = useState(false);
+  // The recording chosen for a new sermon; it's uploaded on Save.
+  const [audioFile, setAudioFile] = useState<File | null>(null);
 
   // The first visit after signing in can take a few seconds (the mock copies the live catalogue), so these say when
   // they're still loading.
@@ -143,6 +162,10 @@ function EditorForm({ sermon }: { sermon?: AdminSermon }) {
     if (!description) found.description = "Write a description.";
     else if (placeholder && description === sermon?.description.trim()) found.description = "This is the catalogue's placeholder text. Write this sermon's own description.";
     if (!values.hasAudio) found.audio = "Add the recording.";
+    else if (isNew && audioFile) {
+      const problem = audioProblem(audioFile) ?? (values.durationSeconds ? null : UNKNOWN_LENGTH);
+      if (problem) found.audio = problem;
+    }
     if (values.status === "scheduled" && (!values.publishedAt || new Date(values.publishedAt) <= new Date())) {
       found.publishedAt = "Choose a time in the future.";
     }
@@ -160,19 +183,24 @@ function EditorForm({ sermon }: { sermon?: AdminSermon }) {
     const input = { ...values, title: values.title.trim(), description: values.description.trim(), source: values.source.trim() };
     try {
       if (sermon) {
-        await updateSermon({ id: sermon.id, input }).unwrap();
+        await updateSermon({ id: sermon.id, input, before: { categoryIds: sermon.categoryIds, scriptures: sermon.scriptures, durationSeconds: sermon.durationSeconds } }).unwrap();
         setDirty(false);
         toast.success(values.status === sermon.status ? "Changes saved" : values.status === "published" ? "Published" : values.status === "scheduled" ? "Scheduled" : "Moved to drafts");
         router.push(ADMIN_ROUTES.sermon(sermon.id));
       } else {
-        const created = await createSermon(input).unwrap();
+        if (!audioFile) return;
+        const thumbnail = values.thumbnailUrl ? await blobFromDataUrl(values.thumbnailUrl) : null;
+        await createSermon({ input, audio: audioFile, thumbnail }).unwrap();
         setDirty(false);
-        toast.success(created.status === "draft" ? "Draft saved" : created.status === "scheduled" ? "Sermon scheduled" : "Sermon published");
-        router.replace(ADMIN_ROUTES.sermon(created.id));
+        toast.success(
+          `${values.status === "draft" ? "Draft uploaded" : values.status === "scheduled" ? "Sermon uploaded and scheduled" : "Sermon uploaded"}. It shows in the list once the server has processed it.`,
+          { duration: 6000 }
+        );
+        router.replace(ADMIN_ROUTES.sermons);
       }
     } catch (failure) {
       const { details } = toApiError(failure);
-      if (details) setErrors(Object.fromEntries(Object.entries(details).map(([field, messages]) => [field, `${messages[0][0].toUpperCase()}${messages[0].slice(1)}.`])));
+      if (details) setErrors(Object.fromEntries(Object.entries(details).map(([field, messages]) => [formField(field), `${messages[0][0].toUpperCase()}${messages[0].slice(1)}.`])));
       setFormError(adminErrorMessage(failure, "Couldn't save. Try again."));
     }
   };
@@ -214,7 +242,7 @@ function EditorForm({ sermon }: { sermon?: AdminSermon }) {
             Cancel
           </Link>
           <button type="button" onClick={() => void save()} disabled={saving} className={primaryButton}>
-            {saving ? "Saving…" : isNew ? "Save sermon" : "Save changes"}
+            {saving ? (isNew ? "Uploading…" : "Saving…") : isNew ? "Save sermon" : "Save changes"}
           </button>
         </div>
       </header>
@@ -295,13 +323,32 @@ function EditorForm({ sermon }: { sermon?: AdminSermon }) {
             fileName={values.audioFileName}
             durationSeconds={values.durationSeconds}
             error={errors.audio}
-            onReplace={(file, duration) => {
-              setValues((current) => ({ ...current, hasAudio: true, audioFileName: file.name, durationSeconds: duration ?? current.durationSeconds }));
-              clearError("audio");
-              setDirty(true);
-            }}
+            // The API takes a recording only with a new sermon.
+            onReplace={
+              isNew
+                ? (file, duration) => {
+                    setAudioFile(file);
+                    // Its own length, or none: never the previous file's.
+                    setValues((current) => ({ ...current, hasAudio: true, audioFileName: file.name, durationSeconds: duration }));
+                    setErrors((current) => {
+                      const rest = { ...current };
+                      delete rest.audio;
+                      const problem = audioProblem(file) ?? (duration ? null : UNKNOWN_LENGTH);
+                      return problem ? { ...rest, audio: problem } : rest;
+                    });
+                    setDirty(true);
+                  }
+                : undefined
+            }
+            note={isNew ? undefined : "Replacing the recording isn't available yet."}
+            // A saved sermon without a length gets the one read from its recording, saved with the other changes.
+            onDuration={(seconds) => setValues((current) => (current.durationSeconds ? current : { ...current, durationSeconds: seconds }))}
           />
-          <ThumbnailCard value={values.thumbnailUrl} onChange={(next) => set("thumbnailUrl", next)} />
+          <ThumbnailCard
+            value={values.thumbnailUrl}
+            onChange={isNew ? (next) => set("thumbnailUrl", next) : undefined}
+            note={isNew ? undefined : "Changing the artwork isn't available yet."}
+          />
           <PublishingCard
             status={values.status}
             publishedAt={values.publishedAt}

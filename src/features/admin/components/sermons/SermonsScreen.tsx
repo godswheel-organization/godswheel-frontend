@@ -20,6 +20,7 @@ import BulkBar from "./BulkBar";
 import BulkUploadDialog from "./BulkUploadDialog";
 import SermonTable from "./SermonTable";
 
+// "missing" has no tab: the dashboard's Needs attention links still open the list filtered by it.
 const STATUSES: SermonStatusFilter[] = ["all", "published", "draft", "scheduled", "missing"];
 const MISSING: Record<MissingInfo, string> = { category: "no category", thumbnail: "no thumbnail", description: "placeholder or no description" };
 
@@ -86,7 +87,6 @@ export default function SermonsScreen() {
     { value: "published", label: "Published", count: counts?.published },
     { value: "draft", label: "Drafts", count: counts?.draft },
     { value: "scheduled", label: "Scheduled", count: counts?.scheduled },
-    { value: "missing", label: "Missing info", count: counts?.missing, alert: true },
   ];
 
   const items = data?.items ?? [];
@@ -141,9 +141,9 @@ export default function SermonsScreen() {
       {missing && (
         <p className="-mt-2 flex flex-wrap items-center gap-2 text-sm text-muted sm:-mt-4">
           Showing sermons with {MISSING[missing]}.
-          <Link href={hrefWith({ missing: null })} scroll={false} className="inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-4">
+          <Link href={hrefWith({ status: null, missing: null })} scroll={false} className="inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-4">
             <X className="size-3.5" aria-hidden />
-            Show all missing info
+            Show all sermons
           </Link>
         </p>
       )}
@@ -156,7 +156,7 @@ export default function SermonsScreen() {
             type="search"
             value={typed}
             onChange={(event) => setTyped(event.target.value)}
-            placeholder="Search by title, speaker or scripture"
+            placeholder="Search by title, description or passage"
             className={cn(inputBase, "pl-11")}
           />
         </label>

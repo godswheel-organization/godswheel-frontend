@@ -39,6 +39,16 @@ export async function resolveAdminId(store: MockStore, token: string): Promise<s
   return (await tokens(store)).find((entry) => entry.token === token)?.adminId ?? null;
 }
 
+// Gives an admin signed in through the real API a record here, so the mock's screens can name them. No password:
+// they never sign in to the mock itself.
+export async function linkLiveAdmin(store: MockStore, admin: AdminUser): Promise<string> {
+  const stored = await accounts(store);
+  if (!stored.some((candidate) => candidate.id === admin.id)) {
+    await store.set(ACCOUNTS_KEY, [...stored, { ...admin, role: "admin", passwordHash: "" }]);
+  }
+  return admin.id;
+}
+
 export async function findAdmin(store: MockStore, adminId: string): Promise<AdminUser | null> {
   const admin = (await accounts(store)).find((candidate) => candidate.id === adminId);
   return admin ? publicAdmin(admin) : null;

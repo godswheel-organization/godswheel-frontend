@@ -1,0 +1,512 @@
+// @vitest-environment node
+// (jsdom's AbortSignal isn't accepted by Node's Request, which fetchBaseQuery builds.)
+import { configureStore } from "@reduxjs/toolkit";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { libraryVersion } from "../lib/libraryVersion";
+import { adminApi, isAdminLiveEndpoint } from "./adminApi";
+
+// The admin session lives in localStorage and a cookie; here it's just a token the test sets.
+const session = vi.hoisted(() => ({ token: null as string | null, saved: [] as unknown[], cleared: 0 }));
+vi.mock("../lib/adminSession", () => ({
+  getAdminAccessToken: () => session.token,
+  saveAdminSession: (token: string, admin: unknown) => {
+    session.token = token;
+    session.saved.push(admin);
+  },
+  clearAdminSession: () => {
+    session.token = null;
+    session.cleared += 1;
+  },
+}));
+
+// A whole chapter is sent as a verse range; its length comes from the app's Bible text.
+vi.mock("../lib/chapterLength", () => ({ chapterLength: async () => 6 }));
+
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+const page = <T,>(data: T[], hasNextPage = false) => ({
+  success: true,
+  data,
+  meta: { page: 1, limit: 100, totalEntries: data.length, totalPages: 1, hasNextPage, hasPrevPage: false },
+});
+const apiAdmin = { id: "a-1", email: "admin@example.com", full_name: "Ada Admin", is_admin: true, email_verified: true };
+
+const newStore = () =>
+  configureStore({
+    reducer: { [adminApi.reducerPath]: adminApi.reducer },
+    middleware: (getDefault) => getDefault().concat(adminApi.middleware),
+  });
+
+// Answers each request by "METHOD /path?query" (the API base's /v1 left off).
+function serve(routes: Record<string, (request: Request) => Response | Promise<Response>>) {
+  return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = input instanceof Request ? input : new Request(String(input), init);
+    const url = new URL(request.url);
+    const key = `${request.method} ${url.pathname.replace(/^\/v1/, "")}${url.search}`;
+    const route = routes[key] ?? routes[`${request.method} ${url.pathname.replace(/^\/v1/, "")}`];
+    if (!route) throw new Error(`Unexpected request: ${key}`);
+    return route(request);
+  });
+}
+
+describe("adminApi against the live API", () => {
+  beforeEach(() => {
+    session.token = "t-1";
+    session.saved = [];
+    session.cleared = 0;
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("knows which admin calls are live", () => {
+    expect(isAdminLiveEndpoint({ url: "/admin/auth/login", method: "POST" })).toBe(true);
+    expect(isAdminLiveEndpoint("/categories/c-1/sermon-count")).toBe(true);
+    expect(isAdminLiveEndpoint({ url: "/admin/speakers/s-1", method: "DELETE" })).toBe(true);
+    expect(isAdminLiveEndpoint("/admin/sermons?page=1")).toBe(false);
+    expect(isAdminLiveEndpoint({ url: "/admin/speakers/merge", method: "POST" })).toBe(false);
+    expect(isAdminLiveEndpoint({ url: "/admin/sermons/x-1", method: "PATCH" })).toBe(true);
+    expect(isAdminLiveEndpoint({ url: "/admin/sermons/uploads/u-1/audio", method: "POST" })).toBe(true);
+    expect(isAdminLiveEndpoint({ url: "/admin/sermons/bulk", method: "DELETE" })).toBe(true);
+    expect(isAdminLiveEndpoint("/admin/dashboard/overview")).toBe(true);
+    expect(isAdminLiveEndpoint("/admin/dashboard/listening-activity?period=this_week")).toBe(true);
+  });
+
+  it("signs in with the API's snake_case admin and saves the session", async () => {
+    session.token = null;
+    vi.stubGlobal(
+      "fetch",
+      serve({
+        "POST /admin/auth/login": () =>
+          json(200, { success: true, data: { access_token: "t-new", token_type: "Bearer", issued_at: "2026-12-09T10:00:00Z", admin: apiAdmin } }),
+        "GET /admin/auth/me": () => json(200, { success: true, data: apiAdmin }),
+      })
+    );
+    const admin = await newStore().dispatch(adminApi.endpoints.adminSignIn.initiate({ email: apiAdmin.email, password: "long-enough" })).unwrap();
+    expect(admin).toEqual({ id: "a-1", fullName: "Ada Admin", email: "admin@example.com", role: "admin" });
+    expect(session.token).toBe("t-new");
+  });
+
+  it("also reads a camelCase session, as the listener's sign-in sends", async () => {
+    session.token = null;
+    vi.stubGlobal(
+      "fetch",
+      serve({
+        "POST /admin/auth/login": () =>
+          json(200, { success: true, data: { accessToken: "t-camel", tokenType: "Bearer", admin: { id: "a-1", email: apiAdmin.email, fullName: "Ada Admin" } } }),
+        "GET /admin/auth/me": () => json(200, { success: true, data: { id: "a-1", email: apiAdmin.email, fullName: "Ada Admin" } }),
+      })
+    );
+    const admin = await newStore().dispatch(adminApi.endpoints.adminSignIn.initiate({ email: apiAdmin.email, password: "long-enough" })).unwrap();
+    expect(admin.fullName).toBe("Ada Admin");
+    expect(session.token).toBe("t-camel");
+  });
+
+  it("says so when a sign-in reply has no session in it, instead of leaving the admin on the form", async () => {
+    session.token = null;
+    vi.stubGlobal("fetch", serve({ "POST /admin/auth/login": () => json(200, { success: true, data: { message: "ok" } }) }));
+    const result = await newStore().dispatch(adminApi.endpoints.adminSignIn.initiate({ email: apiAdmin.email, password: "long-enough" }));
+    expect(result.error).toMatchObject({ status: 502, data: { error: { code: "unexpected_session" } } });
+    expect(session.token).toBeNull();
+  });
+
+  it("refuses the sign-in when the API won't take the new token for the admin side", async () => {
+    session.token = null;
+    vi.stubGlobal(
+      "fetch",
+      serve({
+        "POST /admin/auth/login": () => json(200, { success: true, data: { access_token: "t-x", admin: apiAdmin } }),
+        "GET /admin/auth/me": () => json(403, { success: false, error: { code: "forbidden", message: "Forbidden", details: null } }),
+      })
+    );
+    const result = await newStore().dispatch(adminApi.endpoints.adminSignIn.initiate({ email: apiAdmin.email, password: "long-enough" }));
+    expect(result.error).toMatchObject({ status: 403 });
+    expect(session.token).toBeNull();
+  });
+
+  it("treats a token that isn't an admin's as signed out", async () => {
+    vi.stubGlobal("fetch", serve({ "GET /admin/auth/me": () => json(403, { success: false, error: { code: "forbidden", message: "Forbidden", details: null } }) }));
+    const result = await newStore().dispatch(adminApi.endpoints.getAdminSession.initiate());
+    expect(result.data).toBeNull();
+    expect(session.cleared).toBe(1);
+  });
+
+  it("lists categories with their sermon counts", async () => {
+    vi.stubGlobal(
+      "fetch",
+      serve({
+        "GET /categories?page=1&limit=100": () =>
+          json(200, page([{ id: "c-1", name: "Faith & Trust", slug: "faith-trust", description: "About faith." }, { id: "c-2", name: "Prayer", slug: "prayer" }])),
+        // The live API answers camelCase, though its docs say snake_case: both are read.
+        "GET /categories/c-1/sermon-count": () => json(200, { success: true, data: { categoryId: "c-1", sermonCount: 4 } }),
+        "GET /categories/c-2/sermon-count": () => json(200, { success: true, data: { category_id: "c-2", sermon_count: 0 } }),
+      })
+    );
+    const categories = await newStore().dispatch(adminApi.endpoints.getAdminCategories.initiate()).unwrap();
+    expect(categories).toEqual([
+      { id: "c-1", name: "Faith & Trust", slug: "faith-trust", description: "About faith.", sermonCount: 4 },
+      { id: "c-2", name: "Prayer", slug: "prayer", description: "", sermonCount: 0 },
+    ]);
+  });
+
+  it("lists speakers, counting each one's sermons", async () => {
+    const fetch = serve({
+      "GET /speakers?page=1&limit=100": () => json(200, page([{ id: "s-1", name: "R.C. Sproul", bio: null, imageUrl: null, affiliation: null }])),
+      "GET /sermons?speaker_id=s-1&page=1&limit=1": () => json(200, { ...page([{}]), meta: { ...page([]).meta, totalEntries: 12 } }),
+    });
+    vi.stubGlobal("fetch", fetch);
+    const speakers = await newStore().dispatch(adminApi.endpoints.getAdminSpeakers.initiate()).unwrap();
+    expect(speakers).toEqual([{ id: "s-1", name: "R.C. Sproul", bio: "", imageUrl: null, sermonCount: 12 }]);
+    // With the admin's token, so drafts and scheduled sermons count too.
+    const [input] = fetch.mock.calls[1] as [Request];
+    expect(input.headers.get("Authorization")).toBe("Bearer t-1");
+  });
+
+  it("creates a speaker in one call and tells the mock its copy is out of date", async () => {
+    let sent: unknown;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: Request) => {
+        sent = await input.json();
+        return json(201, { success: true, data: { id: "s-2", name: "John Luke", bio: "Pastor." } });
+      })
+    );
+    const before = libraryVersion();
+    const speaker = await newStore()
+      .dispatch(adminApi.endpoints.createSpeaker.initiate({ name: "John Luke", bio: "Pastor.", imageUrl: null }))
+      .unwrap();
+    expect(sent).toEqual({ name: "John Luke", bio: "Pastor." });
+    expect(speaker).toEqual({ id: "s-2", name: "John Luke", bio: "Pastor.", imageUrl: null, sermonCount: 0 });
+    expect(libraryVersion()).toBe(before + 1);
+  });
+
+  it("passes on the API's refusal to remove a category that still has sermons", async () => {
+    vi.stubGlobal(
+      "fetch",
+      serve({ "DELETE /admin/categories/c-1": () => json(409, { success: false, error: { code: "category_in_use", message: "Category has sermons.", details: null } }) })
+    );
+    const before = libraryVersion();
+    const result = await newStore().dispatch(adminApi.endpoints.removeCategory.initiate("c-1"));
+    expect(result.error).toMatchObject({ status: 409 });
+    expect(libraryVersion()).toBe(before);
+  });
+
+  describe("sermons", () => {
+    const summary = {
+      id: "x-1",
+      title: "The Lord Is My Shepherd",
+      status: "draft",
+      slug: "the-lord-is-my-shepherd",
+      speaker: { id: "s-1", name: "R.C. Sproul", affiliation: null },
+      categories: [],
+      durationSeconds: null,
+      publishedAt: null,
+      thumbnailUrl: null,
+    };
+    const full = {
+      ...summary,
+      categories: [{ id: "c-2", name: "Prayer", slug: "prayer" }, { id: "c-1", name: "Faith", slug: "faith" }],
+      description: "On Psalm 23.",
+      language: "English",
+      source: null,
+      audioUrl: "https://example.com/a.mp3",
+      scriptures: [{ id: "p-1", book: "Psalm", chapter: 23, startVerse: 1, endVerse: 6, reference: "Psalm 23:1-6" }],
+    };
+    const total = (n: number) => () => json(200, { ...page([]), meta: { ...page([]).meta, totalEntries: n } });
+    const counts = {
+      "GET /sermons?page=1&limit=1": total(7),
+      "GET /sermons?page=1&limit=1&status=published": total(5),
+      "GET /sermons?page=1&limit=1&status=draft": total(1),
+      "GET /sermons?page=1&limit=1&status=scheduled": total(1),
+    };
+
+    it("lists a page with the status counts, sending a typed passage to the scripture filter", async () => {
+      vi.stubGlobal(
+        "fetch",
+        serve({
+          ...counts,
+          "GET /sermons?page=1&limit=20&sort=newest&status=draft&scripture=Psalm+23": () => json(200, page([summary])),
+        })
+      );
+      const result = await newStore().dispatch(adminApi.endpoints.getAdminSermons.initiate({ status: "draft", q: "Psalms 23" })).unwrap();
+      expect(result.counts).toEqual({ all: 7, published: 5, draft: 1, scheduled: 1, missing: 0 });
+      expect(result.items).toHaveLength(1);
+      expect(result.items[0]).toMatchObject({ id: "x-1", speakerId: "s-1", categoryIds: [], status: "draft", hasAudio: true, missing: ["category", "thumbnail"] });
+    });
+
+    it("reads a sermon, turning the API's book names back into the reader's", async () => {
+      vi.stubGlobal("fetch", serve({ "GET /sermons/x-1": () => json(200, { success: true, data: full }) }));
+      const sermon = await newStore().dispatch(adminApi.endpoints.getAdminSermon.initiate("x-1")).unwrap();
+      expect(sermon).toMatchObject({ categoryIds: ["c-2", "c-1"], description: "On Psalm 23.", source: "", scriptures: [{ book: "Psalms", chapter: 23, startVerse: 1, endVerse: 6 }] });
+      expect(sermon.missing).toEqual(["thumbnail"]);
+    });
+
+    it("uploads a sermon: declares it, sends the recording, then finalizes", async () => {
+      const sent: Record<string, unknown> = {};
+      vi.stubGlobal(
+        "fetch",
+        serve({
+          "POST /admin/sermons/uploads": async (request) => {
+            sent.declared = await request.json();
+            return json(201, { success: true, data: { upload_id: "u-1" } });
+          },
+          "POST /admin/sermons/uploads/u-1/audio": async (request) => {
+            const file = (await request.formData()).get("file") as File;
+            sent.audio = file.name;
+            return json(200, { success: true, data: {} });
+          },
+          "POST /admin/sermons/uploads/u-1/finalize": () => json(202, { success: true, data: {} }),
+        })
+      );
+      const audio = new File(["abc"], "shepherd.mp3", { type: "audio/mpeg" });
+      const result = await newStore()
+        .dispatch(
+          adminApi.endpoints.createSermon.initiate({
+            input: {
+              title: "The Lord Is My Shepherd",
+              speakerId: "s-1",
+              categoryIds: ["c-1"],
+              durationSeconds: 120,
+              thumbnailUrl: null,
+              description: "On Psalm 23.",
+              language: "English",
+              source: "",
+              scriptures: [{ book: "Psalms", chapter: 23 }, { book: "John", chapter: 10, startVerse: 11 }],
+              audioFileName: "shepherd.mp3",
+              hasAudio: true,
+              status: "scheduled",
+              publishedAt: "2026-12-25T16:00:00.000Z",
+            },
+            audio,
+          })
+        )
+        .unwrap();
+      expect(result).toEqual({ uploadId: "u-1" });
+      expect(sent.declared).toEqual({
+        metadata: { language: "English", speaker: "s-1", categories: ["c-1"] },
+        sermon: {
+          title: "The Lord Is My Shepherd",
+          description: "On Psalm 23.",
+          publication: "scheduled",
+          scheduled_date: "2026-12-25",
+          scheduled_time: "04:00 PM",
+          scriptures: [
+            { book: "Psalm", chapter: 23, start_verse: 1, end_verse: 6 },
+            { book: "John", chapter: 10, start_verse: 11, end_verse: 11 },
+          ],
+          audio: { filename: "shepherd.mp3", content_type: "audio/mpeg", size: 3, duration: 120 },
+        },
+      });
+      expect(sent.audio).toBe("shepherd.mp3");
+    });
+
+    it("sends the recording's length in whole seconds with the upload, and nothing after it", async () => {
+      const calls: string[] = [];
+      let declared: { sermon: { audio: unknown } } | null = null;
+      vi.stubGlobal(
+        "fetch",
+        serve({
+          "POST /admin/sermons/uploads": async (request) => {
+            calls.push("declare");
+            declared = await request.json();
+            return json(201, { success: true, data: { upload_id: "u-2" } });
+          },
+          "POST /admin/sermons/uploads/u-2/audio": () => (calls.push("audio"), json(200, { success: true, data: {} })),
+          "POST /admin/sermons/uploads/u-2/finalize": () => (calls.push("finalize"), json(202, { success: true, data: {} })),
+        })
+      );
+      const input = { title: "Grace", speakerId: "s-1", categoryIds: ["c-1"], durationSeconds: 1509.6, thumbnailUrl: null, description: "D", language: "English", source: "", scriptures: [{ book: "John", chapter: 1, startVerse: 1 }], audioFileName: "grace.mp3", hasAudio: true, status: "draft" as const, publishedAt: null };
+      await newStore().dispatch(adminApi.endpoints.createSermon.initiate({ input, audio: new File(["abc"], "grace.mp3", { type: "audio/mpeg" }) })).unwrap();
+      expect(declared!.sermon.audio).toEqual({ filename: "grace.mp3", content_type: "audio/mpeg", size: 3, duration: 1510 });
+      expect(calls).toEqual(["declare", "audio", "finalize"]);
+    });
+
+    it("refuses a recording the API won't take, before sending anything", async () => {
+      const fetch = serve({});
+      vi.stubGlobal("fetch", fetch);
+      const audio = new File(["abc"], "talk.ogg", { type: "audio/ogg" });
+      const input = { title: "T", speakerId: "s-1", categoryIds: ["c-1"], durationSeconds: null, thumbnailUrl: null, description: "D", language: "English", source: "", scriptures: [], audioFileName: null, hasAudio: true, status: "draft" as const, publishedAt: null };
+      const result = await newStore().dispatch(adminApi.endpoints.createSermon.initiate({ input, audio }));
+      expect(result.error).toMatchObject({ status: 422, data: { error: { code: "unsupported_audio" } } });
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it("won't upload a recording whose length couldn't be read", async () => {
+      const fetch = serve({});
+      vi.stubGlobal("fetch", fetch);
+      const audio = new File(["abc"], "talk.mp3", { type: "audio/mpeg" });
+      const input = { title: "T", speakerId: "s-1", categoryIds: ["c-1"], durationSeconds: null, thumbnailUrl: null, description: "D", language: "English", source: "", scriptures: [{ book: "John", chapter: 1, startVerse: 1 }], audioFileName: "talk.mp3", hasAudio: true, status: "draft" as const, publishedAt: null };
+      const result = await newStore().dispatch(adminApi.endpoints.createSermon.initiate({ input, audio }));
+      expect(result.error).toMatchObject({ status: 422, data: { error: { code: "unknown_length" } } });
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it("saves changes with the API's field names", async () => {
+      let sent: unknown;
+      vi.stubGlobal(
+        "fetch",
+        serve({
+          "PATCH /admin/sermons/x-1": async (request) => {
+            sent = await request.json();
+            return json(200, { success: true, data: { ...full, status: "published", publishedAt: "2026-12-09T10:00:00Z" } });
+          },
+        })
+      );
+      const sermon = await newStore()
+        .dispatch(
+          adminApi.endpoints.updateSermon.initiate({
+            id: "x-1",
+            input: {
+              title: "The Lord Is My Shepherd",
+              speakerId: "s-1",
+              categoryIds: ["c-2", "c-1"],
+              durationSeconds: null,
+              thumbnailUrl: null,
+              description: "On Psalm 23.",
+              language: "English",
+              source: "Sunday service",
+              scriptures: [{ book: "Psalms", chapter: 23, startVerse: 1, endVerse: 6 }],
+              audioFileName: null,
+              hasAudio: true,
+              status: "published",
+              publishedAt: null,
+            },
+          })
+        )
+        .unwrap();
+      expect(sent).toEqual({
+        title: "The Lord Is My Shepherd",
+        description: "On Psalm 23.",
+        source: "Sunday service",
+        language: "English",
+        speaker_id: "s-1",
+        category_ids: ["c-2", "c-1"],
+        scriptures: [{ book: "Psalm", chapter: 23, start_verse: 1, end_verse: 6 }],
+        publication: "published",
+      });
+      expect(sermon.status).toBe("published");
+    });
+
+    it("leaves categories and passages out of an edit that didn't change them", async () => {
+      let sent: Record<string, unknown> = {};
+      vi.stubGlobal(
+        "fetch",
+        serve({
+          "PATCH /admin/sermons/x-1": async (request) => {
+            sent = await request.json();
+            return json(200, { success: true, data: full });
+          },
+        })
+      );
+      const categoryIds = ["c-2", "c-1"];
+      const scriptures = [{ book: "Psalms", chapter: 23, startVerse: 1, endVerse: 6 }];
+      const input = { title: "New title", speakerId: "s-1", categoryIds, durationSeconds: null, thumbnailUrl: null, description: "D", language: "English", source: "", scriptures, audioFileName: null, hasAudio: true, status: "published" as const, publishedAt: null };
+      await newStore().dispatch(adminApi.endpoints.updateSermon.initiate({ id: "x-1", input, before: { categoryIds: [...categoryIds], scriptures: [...scriptures], durationSeconds: null } })).unwrap();
+      expect(sent.title).toBe("New title");
+      expect(sent).not.toHaveProperty("category_ids");
+      expect(sent).not.toHaveProperty("scriptures");
+    });
+
+    it("deletes a sermon through the bulk delete", async () => {
+      let sent: unknown;
+      vi.stubGlobal(
+        "fetch",
+        serve({
+          "DELETE /admin/sermons/bulk": async (request) => {
+            sent = await request.json();
+            return json(200, { success: true, data: { deleted: 1, sermon_ids: ["x-1"] } });
+          },
+        })
+      );
+      await newStore().dispatch(adminApi.endpoints.deleteSermon.initiate("x-1")).unwrap();
+      expect(sent).toEqual({ sermon_ids: ["x-1"] });
+    });
+
+    it("sets a main category for each ticked sermon, keeping its others", async () => {
+      let sent: unknown;
+      vi.stubGlobal(
+        "fetch",
+        serve({
+          "GET /sermons/x-1": () => json(200, { success: true, data: full }),
+          "PATCH /admin/sermons/x-1": async (request) => {
+            sent = await request.json();
+            return json(200, { success: true, data: full });
+          },
+        })
+      );
+      const result = await newStore().dispatch(adminApi.endpoints.bulkUpdateSermons.initiate({ action: "set_category", ids: ["x-1"], categoryId: "c-1" })).unwrap();
+      expect(result).toEqual({ updated: 1 });
+      expect(sent).toEqual({ category_ids: ["c-1", "c-2"] });
+    });
+  });
+
+  describe("dashboard", () => {
+    const published = {
+      id: "x-9",
+      title: "Grace Upon Grace",
+      status: "published",
+      speaker: { id: "s-1", name: "R.C. Sproul", affiliation: null },
+      categories: [{ id: "c-1", name: "Faith", slug: "faith" }],
+      durationSeconds: 1800,
+      publishedAt: "2026-12-01T10:00:00Z",
+      thumbnailUrl: "https://example.com/t.jpg",
+    };
+    const catalogue = {
+      "GET /sermons?page=1&limit=100": () => json(200, page([published])),
+      "GET /speakers?page=1&limit=100": () => json(200, page([{ id: "s-1", name: "R.C. Sproul" }])),
+      "GET /categories?page=1&limit=100": () => json(200, page([{ id: "c-1", name: "Faith", slug: "faith" }])),
+      "GET /admin/overview": () => json(404, { success: false, error: { code: "not_found", message: "Not found", details: null } }),
+    };
+
+    it("takes the counts, plays and new listeners from the API's dashboard overview", async () => {
+      vi.stubGlobal(
+        "fetch",
+        serve({
+          ...catalogue,
+          "GET /admin/dashboard/overview": () =>
+            json(200, { success: true, data: { published_sermons: 42, categories: 9, plays_this_week: 1250, new_listeners_this_week: 17 } }),
+        })
+      );
+      const overview = await newStore().dispatch(adminApi.endpoints.getOverview.initiate()).unwrap();
+      expect(overview).toMatchObject({ publishedCount: 42, categoryCount: 9, playsThisWeek: 1250, newListenersThisWeek: 17, speakerCount: 1 });
+      expect(overview.recentlyPublished.map((sermon) => sermon.id)).toEqual(["x-9"]);
+    });
+
+    it("still shows the dashboard when the stats fail, with the counts worked out from the catalogue", async () => {
+      vi.stubGlobal(
+        "fetch",
+        serve({ ...catalogue, "GET /admin/dashboard/overview": () => json(500, { success: false, error: { code: "internal", message: "Oops", details: null } }) })
+      );
+      const overview = await newStore().dispatch(adminApi.endpoints.getOverview.initiate()).unwrap();
+      expect(overview).toMatchObject({ publishedCount: 1, categoryCount: 1, playsThisWeek: null, newListenersThisWeek: null });
+    });
+
+    it("reads the listening activity for the period asked, completion as a percentage", async () => {
+      vi.stubGlobal(
+        "fetch",
+        serve({
+          "GET /admin/dashboard/listening-activity?period=last_30_days": () =>
+            json(200, {
+              success: true,
+              data: {
+                period: "last_30_days",
+                metrics: { total_plays: 30, total_minutes_listened: 412.5, completion_rate: 0.42 },
+                daily_activity: [
+                  { date: "2026-12-09", plays: 20, minutes_listened: 300, completion_rate: 55 },
+                  { date: "2026-12-08", plays: 10, minutes_listened: 112.5, completion_rate: 0.3 },
+                ],
+              },
+            }),
+        })
+      );
+      const activity = await newStore().dispatch(adminApi.endpoints.getListeningActivity.initiate("last_30_days")).unwrap();
+      expect(activity).toEqual({
+        period: "last_30_days",
+        totalPlays: 30,
+        minutesListened: 412.5,
+        completionRate: 42,
+        days: [
+          { date: "2026-12-08", plays: 10, minutesListened: 112.5, completionRate: 30 },
+          { date: "2026-12-09", plays: 20, minutesListened: 300, completionRate: 55 },
+        ],
+      });
+    });
+  });
+});

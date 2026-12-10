@@ -7,7 +7,7 @@ import toast from "react-hot-toast";
 import { cn } from "@/lib/utils/cn";
 import { useDebouncedValue } from "@/shared/hooks/useDebouncedValue";
 import { useCreateSermonMutation, useGetAdminCategoriesQuery, useGetAdminSermonsQuery, useGetAdminSpeakersQuery } from "../../api/adminApi";
-import { AUDIO_ACCEPT, readAudioDuration, titleFromFileName } from "../../lib/files";
+import { AUDIO_ACCEPT, audioContentType, AUDIO_MAX_BYTES, readAudioDuration, titleFromFileName, UNKNOWN_LENGTH } from "../../lib/files";
 import { formatClock, plural } from "../../lib/format";
 import { LANGUAGES } from "../../lib/languages";
 import { ADMIN_ROUTES } from "../../lib/routes";
@@ -39,7 +39,7 @@ interface Row {
   error?: string;
 }
 
-type RowProblems = Partial<Record<"title" | "description" | "scriptures", string>>;
+type RowProblems = Partial<Record<"title" | "description" | "scriptures" | "duration", string>>;
 
 // What every file in the batch gets: a batch is usually one speaker or one series.
 interface Shared {
@@ -61,6 +61,7 @@ function rowProblems(row: Row): RowProblems | undefined {
   else if (title.length > TITLE_MAX) problems.title = `Keep the title under ${TITLE_MAX} characters.`;
   if (!row.description.trim()) problems.description = "Write a description.";
   if (row.scriptures.length === 0) problems.scriptures = "Add at least one passage.";
+  if (row.duration === null) problems.duration = UNKNOWN_LENGTH;
   return Object.keys(problems).length ? problems : undefined;
 }
 
@@ -71,7 +72,7 @@ function sharedProblems(shared: Shared): SharedProblems {
   return problems;
 }
 
-const isAudio = (file: File) => file.type.startsWith("audio/") || /\.(mp3|m4a|aac|wav|ogg)$/i.test(file.name);
+const isAudio = (file: File) => audioContentType(file) !== null;
 const sameFile = (a: File, b: File) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
 const isPending = (row: Row) => row.state === "waiting" || row.state === "failed";
 
@@ -116,11 +117,14 @@ export default function BulkUploadDialog({ open, onOpenChange }: { open: boolean
   const update = (id: string, change: Partial<Row>) => setRows((current) => current.map((row) => (row.id === id ? { ...row, ...change } : row)));
 
   const addFiles = (files: File[]) => {
-    const audio = files.filter(isAudio);
+    const usable = files.filter(isAudio);
+    const audio = usable.filter((file) => file.size <= AUDIO_MAX_BYTES);
     const fresh = audio.filter((file, index) => !rows.some((row) => sameFile(row.file, file)) && audio.findIndex((other) => sameFile(other, file)) === index);
-    const notAudio = files.length - audio.length;
+    const notAudio = files.length - usable.length;
+    const tooBig = usable.length - audio.length;
     const repeated = audio.length - fresh.length;
-    if (notAudio) toast.error(`Skipped ${plural(notAudio, "file")} that ${notAudio === 1 ? "isn't" : "aren't"} audio`);
+    if (notAudio) toast.error(`Skipped ${plural(notAudio, "file")} that ${notAudio === 1 ? "isn't" : "aren't"} MP3, M4A or WAV`);
+    if (tooBig) toast.error(`Skipped ${plural(tooBig, "file")} over 150 MB`);
     if (repeated) toast(`Skipped ${plural(repeated, "file")} already in the list`);
     if (fresh.length === 0) return;
 
@@ -137,7 +141,10 @@ export default function BulkUploadDialog({ open, onOpenChange }: { open: boolean
   };
 
   const start = async () => {
-    const todo = rows.filter(isPending);
+    // Lengths still being read are waited for: every upload needs one.
+    const todo = await Promise.all(
+      rows.filter(isPending).map(async (row) => (row.duration === undefined ? { ...row, duration: await readAudioDuration(row.file) } : row))
+    );
     // Everything is checked first, so a batch doesn't stop halfway on one file.
     const forAll = sharedProblems(shared);
     setSharedErrors(forAll);
@@ -145,7 +152,7 @@ export default function BulkUploadDialog({ open, onOpenChange }: { open: boolean
     for (const row of todo) {
       const problems = rowProblems(row);
       if (problems) invalid = true;
-      update(row.id, { problems });
+      update(row.id, { problems, duration: row.duration });
     }
     if (invalid) {
       toast.error("Some fields need another look.");
@@ -157,22 +164,25 @@ export default function BulkUploadDialog({ open, onOpenChange }: { open: boolean
     let missed = 0;
     for (const row of todo) {
       update(row.id, { state: "saving", error: undefined });
-      const duration = row.duration === undefined ? await readAudioDuration(row.file) : row.duration;
+      const duration = row.duration ?? null;
       try {
         await createSermon({
-          title: row.title.trim(),
-          speakerId: shared.speakerId,
-          categoryIds: shared.categoryIds,
-          durationSeconds: duration,
-          thumbnailUrl: null,
-          description: row.description.trim(),
-          language: shared.language,
-          source: shared.source.trim(),
-          scriptures: row.scriptures,
-          audioFileName: row.file.name,
-          hasAudio: true,
-          status: "draft",
-          publishedAt: null,
+          input: {
+            title: row.title.trim(),
+            speakerId: shared.speakerId,
+            categoryIds: shared.categoryIds,
+            durationSeconds: duration,
+            thumbnailUrl: null,
+            description: row.description.trim(),
+            language: shared.language,
+            source: shared.source.trim(),
+            scriptures: row.scriptures,
+            audioFileName: row.file.name,
+            hasAudio: true,
+            status: "draft",
+            publishedAt: null,
+          },
+          audio: row.file,
         }).unwrap();
         made++;
         update(row.id, { state: "done", duration });
@@ -182,7 +192,7 @@ export default function BulkUploadDialog({ open, onOpenChange }: { open: boolean
       }
     }
     setRunning(false);
-    if (made) toast.success(`${plural(made, "draft")} created`);
+    if (made) toast.success(`${plural(made, "draft")} uploaded. They show in the list once the server has processed them.`, { duration: 6000 });
     if (missed) toast.error(`${plural(missed, "file")} couldn't be added. Retry ${missed === 1 ? "it" : "them"} from the list.`);
   };
 
@@ -233,7 +243,7 @@ export default function BulkUploadDialog({ open, onOpenChange }: { open: boolean
               Cancel
             </button>
             <button type="button" className={primaryButton} disabled={pending.length === 0 || running} onClick={() => void start()}>
-              {running ? "Creating drafts…" : pending.length ? `Create ${plural(pending.length, "draft")}` : "Create drafts"}
+              {running ? "Uploading…" : pending.length ? `Upload ${plural(pending.length, "draft")}` : "Upload drafts"}
             </button>
           </>
         )
@@ -260,7 +270,7 @@ export default function BulkUploadDialog({ open, onOpenChange }: { open: boolean
           >
             <FileAudio className={cn("text-brand-500", rows.length ? "size-6" : "size-8")} strokeWidth={1.5} aria-hidden />
             <span className="font-semibold text-foreground">{dragging ? "Drop to add" : rows.length ? "Add more files" : "Choose audio files, or drop them here"}</span>
-            <span className="text-sm text-muted">MP3, M4A, AAC, WAV or OGG. As many as you like.</span>
+            <span className="text-sm text-muted">MP3, M4A or WAV, up to 150 MB each. As many as you like.</span>
             <input
               id={inputId}
               type="file"
@@ -344,9 +354,7 @@ export default function BulkUploadDialog({ open, onOpenChange }: { open: boolean
           </div>
         )}
 
-        <p className="text-xs text-muted">
-          While the API has no upload endpoint, only each file&rsquo;s name and length are saved; the recording stays on this computer.
-        </p>
+        <p className="text-xs text-muted">Keep this window open until every file is uploaded. Each sermon reaches the list a few seconds after its upload finishes.</p>
       </div>
     </Dialog>
   );
@@ -359,11 +367,11 @@ function FileRow({ row, editable, onChange, onRemove }: { row: Row; editable: bo
     <li className="flex items-start gap-3 px-4 py-4 text-sm">
       <span className="mt-2.5 shrink-0">
         {row.state === "done" ? (
-          <CheckCircle2 className="size-5 text-success-600" aria-label="Created" />
+          <CheckCircle2 className="size-5 text-success-600" aria-label="Uploaded" />
         ) : row.state === "failed" ? (
-          <CircleAlert className="size-5 text-error-600" aria-label="Not created" />
+          <CircleAlert className="size-5 text-error-600" aria-label="Not uploaded" />
         ) : row.state === "saving" ? (
-          <LoaderCircle className="size-5 animate-spin text-brand-500" aria-label="Creating" />
+          <LoaderCircle className="size-5 animate-spin text-brand-500" aria-label="Uploading" />
         ) : (
           <FileAudio className="size-5 text-gray-400" aria-hidden />
         )}
@@ -392,6 +400,7 @@ function FileRow({ row, editable, onChange, onRemove }: { row: Row; editable: bo
           {row.file.name}
           {row.duration === undefined ? " · reading length…" : row.duration ? ` · ${formatClock(row.duration)}` : ""}
         </span>
+        {problems?.duration && <span className="text-error-600">{problems.duration}</span>}
         {isPending(row) && <DuplicateHint title={row.title} />}
 
         {editable && (
