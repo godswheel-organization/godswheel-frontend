@@ -29,10 +29,9 @@ function ordered(categories: SermonCategory[]): SermonCategory[] {
   return [...picked, ...rest];
 }
 
-// A step smaller than the main tabs above: these are shortcuts, not destinations.
-const itemClasses =
-  "flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition max-md:py-1.5 max-md:text-[13px]";
-const iconClasses = "size-4.5 shrink-0 max-md:size-4";
+// A step smaller than the main tabs above (these are shortcuts, not destinations), with room between the rows.
+const itemClasses = "flex items-center gap-3 rounded-lg px-3 py-1.5 text-[13px] leading-5 font-medium transition";
+const iconClasses = "size-4 shrink-0";
 const idle = "text-muted hover:bg-surface/60 hover:text-foreground";
 const active = "bg-surface text-brand-500";
 
@@ -66,16 +65,17 @@ export default function ExploreNav() {
     <nav aria-labelledby={headingId}>
       <h2
         id={headingId}
-        className="px-3 text-xs font-semibold uppercase tracking-[0.15em] text-muted"
+        className="px-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted"
       >
         Explore
       </h2>
-      {/* About four and a half rows tall: the cut-off row shows there's more to scroll to. */}
+      {/* About four and a half rows tall (32px rows, 6px apart), three and a half on short desktop screens, so the verse
+          card below still fits: the cut-off row shows there's more to scroll to. */}
       <ul
         ref={listRef}
         onScroll={checkMoreBelow}
         className={cn(
-          "mt-3 flex max-h-[10.75rem] flex-col gap-0.5 overflow-y-auto overscroll-contain max-md:mt-2 max-md:max-h-[9.25rem]",
+          "mt-2.5 flex max-h-[10.75rem] flex-col gap-1.5 overflow-y-auto overscroll-contain md:[@media(max-height:56.25rem)]:max-h-[8.375rem]",
           moreBelow && "mask-[linear-gradient(to_bottom,#000_calc(100%-1.75rem),transparent)]"
         )}
       >
@@ -84,9 +84,9 @@ export default function ExploreNav() {
             <li
               key={index}
               aria-hidden
-              className="flex items-center gap-2.5 px-3 py-2 max-md:py-1.5"
+              className="flex items-center gap-3 px-3 py-1.5"
             >
-              <Skeleton className="size-4.5 rounded-md max-md:size-4" />
+              <Skeleton className="size-4 rounded-md" />
               <Skeleton className="h-3.5 w-28" />
             </li>
           ))}

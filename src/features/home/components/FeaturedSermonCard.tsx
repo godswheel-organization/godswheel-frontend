@@ -13,10 +13,12 @@ const PHONE_FIT = "whitespace-nowrap rounded-xl px-3 py-2.5 text-sm sm:rounded-2
 
 interface FeaturedSermonCardProps {
   sermon: Sermon;
+  // Above the title; "Latest sermon" by default.
+  label?: string;
 }
 
 // Phones: a compact card with a small cover. From md up: a wide hero card with the cover alongside.
-export default function FeaturedSermonCard({ sermon }: FeaturedSermonCardProps) {
+export default function FeaturedSermonCard({ sermon, label = HOME_COPY.latestLabel }: FeaturedSermonCardProps) {
   return (
     <section
       aria-labelledby="featured-sermon-title"
@@ -28,7 +30,7 @@ export default function FeaturedSermonCard({ sermon }: FeaturedSermonCardProps) 
         <div className="flex items-start gap-3 sm:gap-4">
           <SermonArtwork category={primaryCategory(sermon)?.slug} className="size-16 shrink-0 sm:size-20 md:hidden" iconClassName="size-6 sm:size-7" />
           <div className="min-w-0 sm:pt-1">
-            <p className="text-[12px] text-muted sm:text-sm">{HOME_COPY.latestLabel}</p>
+            <p className="text-[12px] text-muted sm:text-sm">{label}</p>
             {/* Two lines at most, then "…": the full title shows on hover, and screen readers read it whole. */}
             <h2
               id="featured-sermon-title"

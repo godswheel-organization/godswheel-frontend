@@ -7,6 +7,7 @@ describe("isLiveEndpoint", () => {
     expect(isLiveEndpoint({ url: "/auth/resend-verification", method: "post" })).toBe(true);
     expect(isLiveEndpoint({ url: "/auth/login", method: "POST" })).toBe(true);
     expect(isLiveEndpoint("/auth/me")).toBe(true);
+    expect(isLiveEndpoint("/home")).toBe(true);
     expect(isLiveEndpoint({ url: "/auth/logout", method: "POST" })).toBe(true);
     expect(isLiveEndpoint({ url: "/auth/verify-email", method: "POST" })).toBe(true);
     expect(isLiveEndpoint({ url: "/auth/forgot-password", method: "POST" })).toBe(true);

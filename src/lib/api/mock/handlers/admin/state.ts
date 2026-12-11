@@ -2,7 +2,6 @@ import { findBook } from "@/features/bible/lib/books";
 import type {
   AdminScripture,
   AdminSermon,
-  Curation,
   HistoryEntry,
   MissingInfo,
 } from "@/features/admin/types";
@@ -37,7 +36,6 @@ export interface AdminState {
   // In the order the app shows them.
   categories: StoredCategory[];
   speakers: StoredSpeaker[];
-  curation: Curation;
   // Newest first.
   history: HistoryEntry[];
 }
@@ -201,7 +199,6 @@ export async function seedAdminState(store: MockStore, catalogue: Catalogue): Pr
   const state: AdminState = {
     // A copy: the store (IndexedDB clones; the tests' in-memory one doesn't) must never share objects with the caller.
     ...structuredClone(catalogue),
-    curation: { lead: { mode: "newest", sermonId: null, until: null }, picks: [], verses: [] },
     history: [],
   };
 

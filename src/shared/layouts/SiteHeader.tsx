@@ -24,7 +24,9 @@ export default function SiteHeader({ nav = [], actions }: SiteHeaderProps) {
         {nav.length > 0 && (
           <nav aria-label="Main" className="hidden items-center gap-8 md:flex">
             {nav.map((item) => {
-              const className = "text-sm font-medium text-muted transition hover:text-foreground";
+              // On hover a fine underline draws in from the left.
+              const className =
+                "relative text-sm font-medium text-muted transition hover:text-foreground after:absolute after:inset-x-0 after:-bottom-1.5 after:h-px after:origin-left after:scale-x-0 after:bg-brand-500 after:transition-transform after:duration-500 after:ease-out-expo hover:after:scale-x-100 motion-reduce:after:transition-none";
               // Section links ("#mission") are plain anchors: the browser scrolls to the section every time, even when
               // the address already ends in that hash. Next's Link ignores a click on the hash you're already on.
               return item.href.startsWith("#") ? (

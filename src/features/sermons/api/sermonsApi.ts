@@ -1,4 +1,5 @@
 import { createApi, type BaseQueryFn, type FetchArgs, type FetchBaseQueryError } from "@reduxjs/toolkit/query/react";
+import { toHomeVerse, type ApiHome, type HomeVerse } from "@/features/home/lib/apiHome";
 import { baseQuery } from "@/lib/api/baseQuery";
 import { API_TAGS } from "@/lib/api/apiTags";
 import { apiScripture, isScriptureSearch } from "../lib/bibleBooks";
@@ -55,6 +56,12 @@ export const sermonsApi = createApi({
   baseQuery,
   tagTypes: [API_TAGS.Sermon],
   endpoints: (builder) => ({
+    // The day's verse, when admins planned one (null: none). The API picks it by the UTC date; the argument is only
+    // the listener's day, so a new day asks again.
+    getVerseOfDay: builder.query<HomeVerse | null, number>({
+      query: () => "/home",
+      transformResponse: ({ data }: { data: ApiHome }) => toHomeVerse(data),
+    }),
     // Every sermon category, in the API's order. Kept for five minutes, as on the server (getCategories.ts).
     getCategories: builder.query<SermonCategory[], void>({
       queryFn: (_arg, _api, _extraOptions, fetch) => fetchAllPages<SermonCategory>(fetch, "/categories"),
@@ -147,6 +154,7 @@ export const sermonsApi = createApi({
 });
 
 export const {
+  useGetVerseOfDayQuery,
   useGetCategoriesQuery,
   useGetSpeakersQuery,
   useGetSermonsInfiniteQuery,

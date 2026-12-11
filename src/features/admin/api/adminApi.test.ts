@@ -84,6 +84,10 @@ describe("adminApi against the live API", () => {
     expect(isAdminLiveEndpoint("/admin/reports")).toBe(false);
     expect(isAdminLiveEndpoint("/admin/users?status=all")).toBe(true);
     expect(isAdminLiveEndpoint("/admin/users/u-1")).toBe(true);
+    expect(isAdminLiveEndpoint("/admin/home-curation")).toBe(true);
+    expect(isAdminLiveEndpoint({ url: "/admin/home-curation/draft", method: "PUT" })).toBe(true);
+    expect(isAdminLiveEndpoint({ url: "/admin/home-curation/publish", method: "POST" })).toBe(true);
+    expect(isAdminLiveEndpoint({ url: "/admin/home-curation/discard", method: "POST" })).toBe(true);
     expect(isAdminLiveEndpoint({ url: "/admin/users/u-1/logout-all", method: "POST" })).toBe(true);
   });
 
@@ -830,6 +834,125 @@ describe("adminApi against the live API", () => {
       await expect(
         newStore().dispatch(adminApi.endpoints.listenerAction.initiate({ id: "u-1", action: "resend_verification" })).unwrap()
       ).rejects.toMatchObject({ status: 429 });
+    });
+  });
+
+  describe("home curation", () => {
+    const sermon = { id: "s-1", title: "Hope", slug: "hope", durationSeconds: 1800, thumbnailUrl: null, speaker: { id: "p-1", name: "Ada Preacher" }, publishedAt: null };
+    const empty = { leadSermon: { mode: "newest", sermonId: null, showUntil: null, sermon: null }, listeningPicks: [], verses: [] };
+    const verse = { date: "2026-12-12", reference: "Isaiah 40:31", translation: "KJV", text: "But they that wait upon the LORD shall renew their strength" };
+    const apiState = {
+      draft: {
+        leadSermon: { mode: "pick_one", sermonId: "s-1", showUntil: "2026-12-31", sermon },
+        listeningPicks: [{ sermonId: "s-1", position: 1, sermon }, { sermonId: "s-gone", position: 2, sermon: null }],
+        verses: [verse],
+      },
+      published: empty,
+      hasUnpublishedChanges: true,
+      publishedAt: "2026-12-10T09:00:00Z",
+      publishedById: "a-1",
+      lockVersion: 4,
+    };
+    const draft = {
+      lead: { mode: "pick" as const, sermonId: "s-1", until: "2026-12-31" },
+      picks: ["s-1", "s-gone"],
+      verses: [verse],
+    };
+
+    it("reads the draft and what's published, with the sermons they name", async () => {
+      vi.stubGlobal("fetch", serve({ "GET /admin/home-curation": () => json(200, { success: true, data: apiState }) }));
+      const state = await newStore().dispatch(adminApi.endpoints.getCuration.initiate()).unwrap();
+      expect(state).toEqual({
+        draft,
+        published: { lead: { mode: "newest", sermonId: null, until: null }, picks: [], verses: [] },
+        hasUnpublishedChanges: true,
+        publishedAt: "2026-12-10T09:00:00Z",
+        lockVersion: 4,
+        sermons: { "s-1": { id: "s-1", title: "Hope", speakerName: "Ada Preacher", durationSeconds: 1800, thumbnailUrl: null } },
+      });
+    });
+
+    it("saves a draft as the API takes it, with the version it was made from", async () => {
+      const bodies: unknown[] = [];
+      vi.stubGlobal(
+        "fetch",
+        serve({
+          "PUT /admin/home-curation/draft": async (request) => {
+            bodies.push(await request.json());
+            return json(200, { success: true, data: { hasUnpublishedChanges: true, lockVersion: 5 } });
+          },
+        })
+      );
+      await newStore().dispatch(adminApi.endpoints.saveCurationDraft.initiate({ draft, lockVersion: 4 })).unwrap();
+      expect(bodies).toEqual([
+        {
+          config: {
+            lead_sermon: { mode: "pick_one", sermon_id: "s-1", show_until: "2026-12-31" },
+            listening_picks: [{ sermon_id: "s-1" }, { sermon_id: "s-gone" }],
+            verses: [verse],
+          },
+          lock_version: 4,
+        },
+      ]);
+    });
+
+    it("publishes: saves the edits first, then publishes with the version the save gave back", async () => {
+      const asked: string[] = [];
+      vi.stubGlobal(
+        "fetch",
+        serve({
+          "PUT /admin/home-curation/draft": () => {
+            asked.push("draft");
+            return json(200, { success: true, data: { hasUnpublishedChanges: true, lockVersion: 5 } });
+          },
+          "POST /admin/home-curation/publish": async (request) => {
+            asked.push(`publish ${JSON.stringify(await request.json())}`);
+            return json(200, { success: true, data: { lockVersion: 6, hasUnpublishedChanges: false } });
+          },
+        })
+      );
+      const store = newStore();
+      await store.dispatch(adminApi.endpoints.publishCuration.initiate({ draft, lockVersion: 4 })).unwrap();
+      // Nothing edited since the draft was saved: straight to publish.
+      await store.dispatch(adminApi.endpoints.publishCuration.initiate({ draft: null, lockVersion: 6 })).unwrap();
+      expect(asked).toEqual(["draft", 'publish {"lock_version":5}', 'publish {"lock_version":6}']);
+    });
+
+    it("doesn't publish when the save is refused, and doesn't reload the settings over the edits", async () => {
+      let reads = 0;
+      const routes = serve({
+        "GET /admin/home-curation": () => {
+          reads += 1;
+          return json(200, { success: true, data: apiState });
+        },
+        "PUT /admin/home-curation/draft": () =>
+          json(409, { success: false, error: { code: "home_curation_conflict", message: "The configuration changed since it was loaded.", details: { fields: { lockVersion: ["is stale"] } } } }),
+      });
+      vi.stubGlobal("fetch", routes);
+      const store = newStore();
+      await store.dispatch(adminApi.endpoints.getCuration.initiate());
+      await expect(store.dispatch(adminApi.endpoints.publishCuration.initiate({ draft, lockVersion: 4 })).unwrap()).rejects.toMatchObject({ status: 409 });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(reads).toBe(1);
+      expect(routes.mock.calls.some(([input]) => String(input instanceof Request ? input.url : input).includes("/publish"))).toBe(false);
+    });
+
+    it("discards the draft and reads the settings again", async () => {
+      let reads = 0;
+      vi.stubGlobal(
+        "fetch",
+        serve({
+          "GET /admin/home-curation": () => {
+            reads += 1;
+            return json(200, { success: true, data: apiState });
+          },
+          "POST /admin/home-curation/discard": () => json(200, { success: true, data: { hasUnpublishedChanges: false, lockVersion: 5 } }),
+        })
+      );
+      const store = newStore();
+      await store.dispatch(adminApi.endpoints.getCuration.initiate());
+      await store.dispatch(adminApi.endpoints.discardCurationDraft.initiate({ lockVersion: 4 })).unwrap();
+      await vi.waitFor(() => expect(reads).toBe(2));
     });
   });
 });

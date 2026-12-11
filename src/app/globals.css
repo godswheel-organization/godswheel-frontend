@@ -176,6 +176,20 @@
   --animate-toast-in: toast-in 420ms cubic-bezier(0.32, 0.72, 0, 1);
   --animate-shine: shine 4.5s ease-in-out 1.2s infinite;
 
+  /* The landing page's motion. One easing, a long soft settle; entrances rise a short way out of a slight blur;
+     the ambient loops are slow and small. Always used with motion-safe:, so reduced-motion visitors see it all still.
+     Delays go in arbitrary [animation-delay:…] classes. */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-rise: rise 1000ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-settle: settle 1300ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-slide-from-left: slide-from-left 1000ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-slide-from-right: slide-from-right 1000ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-fill: fill 1800ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-float: float 7s ease-in-out infinite;
+  --animate-breathe: breathe 14s ease-in-out infinite;
+  --animate-eq: eq 1.2s ease-in-out infinite;
+  --animate-drift: drift 22s ease-in-out infinite alternate;
+
   @keyframes toast-in {
     from {
       opacity: 0;
@@ -233,6 +247,110 @@
     }
     to {
       opacity: 1;
+    }
+  }
+
+  /* Ends on transform/filter: none, so nothing is left composited once it's in place. Not for elements with their
+     own hover transforms: the finished animation would hold their transform. Animate a wrapper instead. */
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+      filter: blur(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+      filter: none;
+    }
+  }
+
+  @keyframes settle {
+    from {
+      opacity: 0;
+      transform: translateY(28px) scale(0.97);
+      filter: blur(10px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+      filter: none;
+    }
+  }
+
+  @keyframes slide-from-left {
+    from {
+      opacity: 0;
+      transform: translateX(-18px);
+      filter: blur(6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+      filter: none;
+    }
+  }
+
+  @keyframes slide-from-right {
+    from {
+      opacity: 0;
+      transform: translateX(18px);
+      filter: blur(6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+      filter: none;
+    }
+  }
+
+  @keyframes fill {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
+
+  @keyframes float {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-6px);
+    }
+  }
+
+  @keyframes breathe {
+    0%,
+    100% {
+      opacity: 0.8;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1.08);
+    }
+  }
+
+  @keyframes eq {
+    0%,
+    100% {
+      transform: scaleY(0.35);
+    }
+    50% {
+      transform: scaleY(1);
+    }
+  }
+
+  @keyframes drift {
+    from {
+      transform: translate3d(-8%, 0, 0);
+    }
+    to {
+      transform: translate3d(8%, 0, 0);
     }
   }
 }
@@ -380,14 +498,47 @@
    eases up into place as it scrolls into view. Reduced-motion users never get the attribute. */
 [data-reveal] {
   transition:
-    opacity 700ms ease,
-    transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    opacity 900ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 1000ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 900ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 [data-reveal="waiting"] {
   opacity: 0;
-  transform: translateY(18px);
+  transform: translateY(24px);
+  filter: blur(6px);
 }
 [data-reveal="shown"] {
   opacity: 1;
   transform: none;
+  filter: none;
+}
+
+/* The landing hero drifts back as the page scrolls past it: the copy fades and lifts, the player a little slower,
+   for a sense of depth. Scroll-driven (no script), where the browser supports it; elsewhere, and for reduced
+   motion, nothing happens. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .landing-scroll-fade {
+      animation: landing-scroll-fade linear both;
+      animation-timeline: view();
+      animation-range: exit 0% exit 100%;
+    }
+    .landing-scroll-drift {
+      animation: landing-scroll-drift linear both;
+      animation-timeline: view();
+      animation-range: exit 0% exit 100%;
+    }
+  }
+}
+@keyframes landing-scroll-fade {
+  to {
+    opacity: 0;
+    transform: translateY(-48px);
+  }
+}
+@keyframes landing-scroll-drift {
+  to {
+    opacity: 0.3;
+    transform: translateY(-24px);
+  }
 }

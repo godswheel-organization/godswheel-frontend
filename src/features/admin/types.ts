@@ -175,10 +175,13 @@ export interface ListeningActivity {
 // ---- Home and curation ----
 
 export interface DayVerse {
-  // YYYY-MM-DD, in the listener's own calendar.
+  // YYYY-MM-DD. The API picks the verse by the UTC date, so these are UTC days.
   date: string;
-  // e.g. "Isaiah 40:31". The text comes from the app's own Bible (KJV).
+  // e.g. "Isaiah 40:31".
   reference: string;
+  // e.g. "KJV"; the editor takes the words from the app's own KJV.
+  translation: string;
+  text: string;
 }
 
 export interface Curation {
@@ -191,6 +194,28 @@ export interface Curation {
   // "For your listening", in order.
   picks: string[];
   verses: DayVerse[];
+}
+
+// A sermon Home's settings name, as the API describes it.
+export interface CuratedSermon {
+  id: string;
+  title: string;
+  speakerName: string | null;
+  durationSeconds: number | null;
+  thumbnailUrl: string | null;
+}
+
+// GET /admin/home-curation: the draft being edited and what listeners see now.
+export interface CurationState {
+  draft: Curation;
+  published: Curation;
+  // The saved draft differs from what's published.
+  hasUnpublishedChanges: boolean;
+  publishedAt: string | null;
+  // Sent back with every change; the API refuses one made against an older version (409).
+  lockVersion: number;
+  // The sermons the draft and published settings name. One that's been deleted is missing.
+  sermons: Record<string, CuratedSermon>;
 }
 
 export const MAX_PICKS = 8;

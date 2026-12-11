@@ -1,6 +1,5 @@
 import type { MockRoute } from "../../http";
 import { adminAuthRoutes } from "./auth";
-import { adminCurationRoutes } from "./curation";
 import { adminHistoryRoutes } from "./history";
 import { adminLibraryRoutes } from "./library";
 import { adminSermonRoutes } from "./sermons";
@@ -10,6 +9,5 @@ export const adminRoutes: MockRoute[] = [
   ...adminAuthRoutes,
   ...adminSermonRoutes,
   ...adminLibraryRoutes,
-  ...adminCurationRoutes,
   ...adminHistoryRoutes,
 ];
