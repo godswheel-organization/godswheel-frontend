@@ -2,105 +2,36 @@
 
 import { useEffect, useId, useState, type DragEvent } from "react";
 import Link from "next/link";
-import { CheckCircle2, CircleAlert, FileAudio, LoaderCircle, TriangleAlert } from "lucide-react";
-import toast from "react-hot-toast";
+import { CheckCircle2, CircleAlert, FileAudio, LoaderCircle, Minimize2, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { useDebouncedValue } from "@/shared/hooks/useDebouncedValue";
-import { useCreateSermonMutation, useGetAdminCategoriesQuery, useGetAdminSermonsQuery, useGetAdminSpeakersQuery } from "../../api/adminApi";
-import { AUDIO_ACCEPT, audioContentType, AUDIO_MAX_BYTES, readAudioDuration, titleFromFileName, UNKNOWN_LENGTH } from "../../lib/files";
+import { useGetAdminCategoriesQuery, useGetAdminSermonsQuery, useGetAdminSpeakersQuery } from "../../api/adminApi";
+import { AUDIO_ACCEPT } from "../../lib/files";
 import { formatClock, plural } from "../../lib/format";
 import { LANGUAGES } from "../../lib/languages";
 import { ADMIN_ROUTES } from "../../lib/routes";
-import type { AdminScripture } from "../../types";
 import CategoryPicker from "../sermon-editor/CategoryPicker";
 import ScripturePicker from "../sermon-editor/ScripturePicker";
 import SpeakerPicker from "../sermon-editor/SpeakerPicker";
 import Dialog from "../ui/Dialog";
 import { describedBy, Field, Input, Select, TextArea } from "../ui/fields";
-import { adminErrorMessage } from "../ui/states";
-import { primaryButton, secondaryButton } from "../ui/styles";
+import { iconButton, primaryButton, secondaryButton } from "../ui/styles";
+import { DESCRIPTION_MAX, isPending, TITLE_MAX, useBulkUpload, type Row } from "./BulkUploadProvider";
 
-const TITLE_MAX = 160;
-const DESCRIPTION_MAX = 600;
-
-interface Row {
-  id: string;
-  file: File;
-  title: string;
-  // undefined while it's being read from the file.
-  duration?: number | null;
-  // Each sermon's own: no two recordings share a description or passage.
-  description: string;
-  scriptures: AdminScripture[];
-  state: "waiting" | "saving" | "done" | "failed";
-  // What's missing or wrong, found before anything is created.
-  problems?: RowProblems;
-  // Why the API turned it down.
-  error?: string;
-}
-
-type RowProblems = Partial<Record<"title" | "description" | "scriptures" | "duration", string>>;
-
-// What every file in the batch gets: a batch is usually one speaker or one series.
-interface Shared {
-  speakerId: string | null;
-  categoryIds: string[];
-  language: string;
-  source: string;
-}
-
-type SharedProblems = Partial<Record<"speakerId" | "categoryIds", string>>;
-
-const NO_SHARED: Shared = { speakerId: null, categoryIds: [], language: "English", source: "" };
-
-// Everything but the source is required, as in the single upload.
-function rowProblems(row: Row): RowProblems | undefined {
-  const problems: RowProblems = {};
-  const title = row.title.trim();
-  if (!title) problems.title = "Give it a title.";
-  else if (title.length > TITLE_MAX) problems.title = `Keep the title under ${TITLE_MAX} characters.`;
-  if (!row.description.trim()) problems.description = "Write a description.";
-  if (row.scriptures.length === 0) problems.scriptures = "Add at least one passage.";
-  if (row.duration === null) problems.duration = UNKNOWN_LENGTH;
-  return Object.keys(problems).length ? problems : undefined;
-}
-
-function sharedProblems(shared: Shared): SharedProblems {
-  const problems: SharedProblems = {};
-  if (!shared.speakerId) problems.speakerId = "Choose the speaker.";
-  if (shared.categoryIds.length === 0) problems.categoryIds = "Choose at least one category.";
-  return problems;
-}
-
-const isAudio = (file: File) => audioContentType(file) !== null;
-const sameFile = (a: File, b: File) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
-const isPending = (row: Row) => row.state === "waiting" || row.state === "failed";
-
-// Several recordings at once. Each becomes a draft: the speaker, categories, language and source are chosen once for
-// the whole batch; each file gets its own title (from its file name, editable), description and passages. Artwork
-// comes afterwards.
-export default function BulkUploadDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+// The bulk upload's dialog: the batch itself lives in BulkUploadProvider, so it can be minimized to a corner panel
+// (BulkUploadTray) while it uploads, and opened again to watch each file.
+// Each recording becomes a draft: the speaker, categories, language and source are chosen once for the whole batch;
+// each file gets its own title (from its file name, editable), description and passages. Artwork comes afterwards.
+export default function BulkUploadDialog() {
+  const { view, rows, shared, sharedErrors, running, finished, minimize, discard, addFiles, changeRow, removeRow, changeShared, start } = useBulkUpload();
+  const open = view === "open";
   const inputId = useId();
-  const [rows, setRows] = useState<Row[]>([]);
-  const [shared, setShared] = useState<Shared>(NO_SHARED);
-  const [sharedErrors, setSharedErrors] = useState<SharedProblems>({});
-  const [running, setRunning] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const { data: speakers = [], isLoading: speakersLoading } = useGetAdminSpeakersQuery();
-  const { data: categories = [], isLoading: categoriesLoading } = useGetAdminCategoriesQuery();
-  const [createSermon] = useCreateSermonMutation();
+  const { data: speakers = [], isLoading: speakersLoading } = useGetAdminSpeakersQuery(undefined, { skip: !open });
+  const { data: categories = [], isLoading: categoriesLoading } = useGetAdminCategoriesQuery(undefined, { skip: !open });
 
   const pending = rows.filter(isPending);
   const failed = rows.filter((row) => row.state === "failed");
-  const finished = rows.length > 0 && !running && rows.every((row) => row.state === "done" || row.state === "failed");
-
-  // Closing or reloading the tab mid-batch would lose the rest of it.
-  useEffect(() => {
-    if (!running) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [running]);
 
   // A file dropped beside the drop zone would otherwise open in the tab, leaving the admin.
   useEffect(() => {
@@ -114,110 +45,33 @@ export default function BulkUploadDialog({ open, onOpenChange }: { open: boolean
     };
   }, [open]);
 
-  const update = (id: string, change: Partial<Row>) => setRows((current) => current.map((row) => (row.id === id ? { ...row, ...change } : row)));
-
-  const addFiles = (files: File[]) => {
-    const usable = files.filter(isAudio);
-    const audio = usable.filter((file) => file.size <= AUDIO_MAX_BYTES);
-    const fresh = audio.filter((file, index) => !rows.some((row) => sameFile(row.file, file)) && audio.findIndex((other) => sameFile(other, file)) === index);
-    const notAudio = files.length - usable.length;
-    const tooBig = usable.length - audio.length;
-    const repeated = audio.length - fresh.length;
-    if (notAudio) toast.error(`Skipped ${plural(notAudio, "file")} that ${notAudio === 1 ? "isn't" : "aren't"} MP3, M4A or WAV`);
-    if (tooBig) toast.error(`Skipped ${plural(tooBig, "file")} over 150 MB`);
-    if (repeated) toast(`Skipped ${plural(repeated, "file")} already in the list`);
-    if (fresh.length === 0) return;
-
-    const added: Row[] = fresh.map((file) => ({ id: crypto.randomUUID(), file, title: titleFromFileName(file.name), description: "", scriptures: [], state: "waiting" }));
-    setRows((current) => [...current, ...added]);
-    // Lengths are read straight away, so they show before anything is created.
-    for (const row of added) void readAudioDuration(row.file).then((duration) => update(row.id, { duration }));
-  };
-
   const onDrop = (event: DragEvent) => {
     event.preventDefault();
     setDragging(false);
     if (!running) addFiles([...event.dataTransfer.files]);
   };
 
-  const start = async () => {
-    // Lengths still being read are waited for: every upload needs one.
-    const todo = await Promise.all(
-      rows.filter(isPending).map(async (row) => (row.duration === undefined ? { ...row, duration: await readAudioDuration(row.file) } : row))
-    );
-    // Everything is checked first, so a batch doesn't stop halfway on one file.
-    const forAll = sharedProblems(shared);
-    setSharedErrors(forAll);
-    let invalid = Object.keys(forAll).length > 0;
-    for (const row of todo) {
-      const problems = rowProblems(row);
-      if (problems) invalid = true;
-      update(row.id, { problems, duration: row.duration });
-    }
-    if (invalid) {
-      toast.error("Some fields need another look.");
-      return;
-    }
-
-    setRunning(true);
-    let made = 0;
-    let missed = 0;
-    for (const row of todo) {
-      update(row.id, { state: "saving", error: undefined });
-      const duration = row.duration ?? null;
-      try {
-        await createSermon({
-          input: {
-            title: row.title.trim(),
-            speakerId: shared.speakerId,
-            categoryIds: shared.categoryIds,
-            durationSeconds: duration,
-            thumbnailUrl: null,
-            description: row.description.trim(),
-            language: shared.language,
-            source: shared.source.trim(),
-            scriptures: row.scriptures,
-            audioFileName: row.file.name,
-            hasAudio: true,
-            status: "draft",
-            publishedAt: null,
-          },
-          audio: row.file,
-        }).unwrap();
-        made++;
-        update(row.id, { state: "done", duration });
-      } catch (error) {
-        missed++;
-        update(row.id, { state: "failed", duration, error: adminErrorMessage(error) });
-      }
-    }
-    setRunning(false);
-    if (made) toast.success(`${plural(made, "draft")} uploaded. They show in the list once the server has processed them.`, { duration: 6000 });
-    if (missed) toast.error(`${plural(missed, "file")} couldn't be added. Retry ${missed === 1 ? "it" : "them"} from the list.`);
-  };
-
-  const close = (next: boolean) => {
-    if (running) return;
-    onOpenChange(next);
-    if (!next) {
-      setRows([]);
-      setShared(NO_SHARED);
-      setSharedErrors({});
-    }
+  // Closing mid-upload (the X, Escape, a click outside) minimizes instead: the batch carries on in the corner.
+  const onOpenChange = (next: boolean) => {
+    if (next) return;
+    if (running) minimize();
+    else discard();
   };
 
   const canEdit = !running && pending.length > 0;
-  const changeShared = (change: Partial<Shared>) => {
-    setShared((current) => ({ ...current, ...change }));
-    // A fixed field's error goes once it's filled in.
-    setSharedErrors((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !(key in change))));
-  };
 
   return (
     <Dialog
       open={open}
-      onOpenChange={close}
+      onOpenChange={onOpenChange}
       wide
+      actions={
+        rows.length > 0 && (
+          <button type="button" className={iconButton} aria-label="Minimize: keep uploading in the corner" title="Minimize" onClick={minimize}>
+            <Minimize2 className="size-4.5" aria-hidden />
+          </button>
+        )
+      }
       title="Bulk upload"
       description="Each recording becomes a draft. Choose the speaker and categories once for the whole batch, then give each file its title, description and passage. Artwork comes before publishing."
       footer={
@@ -229,19 +83,25 @@ export default function BulkUploadDialog({ open, onOpenChange }: { open: boolean
               </button>
             )}
             {rows.length > failed.length && (
-              <Link href={ADMIN_ROUTES.sermonsWith({ status: "draft" })} className={secondaryButton} onClick={() => close(false)}>
+              <Link href={ADMIN_ROUTES.sermonsWith({ status: "draft" })} className={secondaryButton} onClick={discard}>
                 Review the drafts
               </Link>
             )}
-            <button type="button" className={primaryButton} onClick={() => close(false)}>
+            <button type="button" className={primaryButton} onClick={discard}>
               Done
             </button>
           </>
         ) : (
           <>
-            <button type="button" className={secondaryButton} disabled={running} onClick={() => close(false)}>
-              Cancel
-            </button>
+            {running ? (
+              <button type="button" className={secondaryButton} onClick={minimize}>
+                Keep uploading in the background
+              </button>
+            ) : (
+              <button type="button" className={secondaryButton} onClick={discard}>
+                Cancel
+              </button>
+            )}
             <button type="button" className={primaryButton} disabled={pending.length === 0 || running} onClick={() => void start()}>
               {running ? "Uploading…" : pending.length ? `Upload ${plural(pending.length, "draft")}` : "Upload drafts"}
             </button>
@@ -342,19 +202,18 @@ export default function BulkUploadDialog({ open, onOpenChange }: { open: boolean
                   key={row.id}
                   row={row}
                   editable={!running && isPending(row)}
-                  onChange={(change) => {
-                    const fixed = Object.keys(change);
-                    const problems = Object.fromEntries(Object.entries(row.problems ?? {}).filter(([key]) => !fixed.includes(key)));
-                    update(row.id, { ...change, problems: Object.keys(problems).length ? problems : undefined, error: undefined });
-                  }}
-                  onRemove={() => setRows((current) => current.filter((other) => other.id !== row.id))}
+                  onChange={(change) => changeRow(row.id, change)}
+                  onRemove={() => removeRow(row.id)}
                 />
               ))}
             </ul>
           </div>
         )}
 
-        <p className="text-xs text-muted">Keep this window open until every file is uploaded. Each sermon reaches the list a few seconds after its upload finishes.</p>
+        <p className="text-xs text-muted">
+          You can minimize this and carry on in the admin while it uploads; keep the tab open until every file is done. Each sermon reaches the list a few seconds after
+          its upload finishes.
+        </p>
       </div>
     </Dialog>
   );
@@ -401,6 +260,7 @@ function FileRow({ row, editable, onChange, onRemove }: { row: Row; editable: bo
           {row.duration === undefined ? " · reading length…" : row.duration ? ` · ${formatClock(row.duration)}` : ""}
         </span>
         {problems?.duration && <span className="text-error-600">{problems.duration}</span>}
+        {row.state === "saving" && <UploadProgress progress={row.progress ?? 0} label={row.title} />}
         {isPending(row) && <DuplicateHint title={row.title} />}
 
         {editable && (
@@ -445,6 +305,26 @@ function DuplicateHint({ title }: { title: string }) {
       <span>
         &ldquo;{match.title}&rdquo; is already in the catalogue ({match.status}). Remove this file if it&rsquo;s the same recording.
       </span>
+    </span>
+  );
+}
+
+// How much of a recording has gone up. Once it has all gone, the server still has to accept it.
+export function UploadProgress({ progress, label, className }: { progress: number; label: string; className?: string }) {
+  const percent = Math.round(progress * 100);
+  return (
+    <span className={cn("mt-1 flex items-center gap-2.5", className)}>
+      <span
+        role="progressbar"
+        aria-label={`Uploading ${label}`}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+        className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-100"
+      >
+        <span className="block h-full rounded-full bg-brand-500 transition-[width] duration-300 ease-out" style={{ width: `${percent}%` }} />
+      </span>
+      <span className="w-20 shrink-0 text-right text-xs tabular-nums text-muted">{percent < 100 ? `${percent}%` : "Finishing…"}</span>
     </span>
   );
 }

@@ -228,14 +228,15 @@ describe("adminApi against the live API", () => {
       const result = await newStore().dispatch(adminApi.endpoints.getAdminSermons.initiate({ status: "draft", q: "Psalms 23" })).unwrap();
       expect(result.counts).toEqual({ all: 7, published: 5, draft: 1, scheduled: 1, missing: 0 });
       expect(result.items).toHaveLength(1);
-      expect(result.items[0]).toMatchObject({ id: "x-1", speakerId: "s-1", categoryIds: [], status: "draft", hasAudio: true, missing: ["category", "thumbnail"] });
+      expect(result.items[0]).toMatchObject({ id: "x-1", speakerId: "s-1", categoryIds: [], status: "draft", hasAudio: true, missing: ["category"] });
     });
 
     it("reads a sermon, turning the API's book names back into the reader's", async () => {
       vi.stubGlobal("fetch", serve({ "GET /sermons/x-1": () => json(200, { success: true, data: full }) }));
       const sermon = await newStore().dispatch(adminApi.endpoints.getAdminSermon.initiate("x-1")).unwrap();
       expect(sermon).toMatchObject({ categoryIds: ["c-2", "c-1"], description: "On Psalm 23.", source: "", scriptures: [{ book: "Psalms", chapter: 23, startVerse: 1, endVerse: 6 }] });
-      expect(sermon.missing).toEqual(["thumbnail"]);
+      // No thumbnail is fine: it's optional.
+      expect(sermon.missing).toEqual([]);
     });
 
     it("uploads a sermon: declares it, sends the recording, then finalizes", async () => {
@@ -316,6 +317,52 @@ describe("adminApi against the live API", () => {
       await newStore().dispatch(adminApi.endpoints.createSermon.initiate({ input, audio: new File(["abc"], "grace.mp3", { type: "audio/mpeg" }) })).unwrap();
       expect(declared!.sermon.audio).toEqual({ filename: "grace.mp3", content_type: "audio/mpeg", size: 3, duration: 1510 });
       expect(calls).toEqual(["declare", "audio", "finalize"]);
+    });
+
+    it("sends the recording straight to the API with the admin's token, its declared type, and its progress", async () => {
+      const progress: number[] = [];
+      const sent: { url?: string; auth?: string | null; file?: string; type?: string } = {};
+      // The browser's upload progress comes from XMLHttpRequest: a stand-in that reports two steps, then answers.
+      class FakeRequest {
+        status = 0;
+        responseText = "";
+        upload: { onprogress: ((event: { lengthComputable: boolean; loaded: number; total: number }) => void) | null } = { onprogress: null };
+        onload: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        private headers: Record<string, string> = {};
+        open(_method: string, url: string) {
+          sent.url = url;
+        }
+        setRequestHeader(name: string, value: string) {
+          this.headers[name] = value;
+        }
+        send(form: FormData) {
+          sent.auth = this.headers.Authorization ?? null;
+          sent.file = (form.get("file") as File).name;
+          sent.type = (form.get("file") as File).type;
+          this.upload.onprogress?.({ lengthComputable: true, loaded: 1, total: 4 });
+          this.upload.onprogress?.({ lengthComputable: true, loaded: 3, total: 4 });
+          this.status = 200;
+          this.responseText = JSON.stringify({ success: true, data: {} });
+          this.onload?.();
+        }
+      }
+      vi.stubGlobal("XMLHttpRequest", FakeRequest);
+      vi.stubGlobal(
+        "fetch",
+        serve({
+          "POST /admin/sermons/uploads": () => json(201, { success: true, data: { upload_id: "u-3" } }),
+          "POST /admin/sermons/uploads/u-3/finalize": () => json(202, { success: true, data: {} }),
+        })
+      );
+      const input = { title: "Grace", speakerId: "s-1", categoryIds: ["c-1"], durationSeconds: 60, thumbnailUrl: null, description: "D", language: "English", source: "", scriptures: [{ book: "John", chapter: 1, startVerse: 1 }], audioFileName: "grace.m4a", hasAudio: true, status: "draft" as const, publishedAt: null };
+      // Browsers often call an .m4a "audio/x-m4a"; it was declared as audio/mp4, and the API wants the two to match.
+      await newStore()
+        .dispatch(adminApi.endpoints.createSermon.initiate({ input, audio: new File(["abcd"], "grace.m4a", { type: "audio/x-m4a" }), onProgress: (fraction) => progress.push(fraction) }))
+        .unwrap();
+      // Not through this app's /api/v1 forwarding, which passes on only the first 10MB.
+      expect(sent).toEqual({ url: "http://localhost:8081/v1/admin/sermons/uploads/u-3/audio", auth: "Bearer t-1", file: "grace.m4a", type: "audio/mp4" });
+      expect(progress).toEqual([0.25, 0.75, 1]);
     });
 
     it("refuses a recording the API won't take, before sending anything", async () => {

@@ -321,7 +321,6 @@ export function placeholderDescriptions(sermons: StoredSermon[]): Set<string> {
 export function withMissing(sermon: StoredSermon, placeholders: Set<string>): AdminSermon {
   const missing: MissingInfo[] = [];
   if (sermon.categoryIds.length === 0) missing.push("category");
-  if (!sermon.thumbnailUrl) missing.push("thumbnail");
   if (!sermon.description || placeholders.has(sermon.description)) missing.push("description");
   return { ...sermon, missing };
 }

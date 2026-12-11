@@ -17,12 +17,12 @@ import Pagination from "../ui/Pagination";
 import { ErrorPanel } from "../ui/states";
 import { inputBase, primaryButton, secondaryButton } from "../ui/styles";
 import BulkBar from "./BulkBar";
-import BulkUploadDialog from "./BulkUploadDialog";
+import { useBulkUpload } from "./BulkUploadProvider";
 import SermonTable from "./SermonTable";
 
 // "missing" has no tab: the dashboard's Needs attention links still open the list filtered by it.
 const STATUSES: SermonStatusFilter[] = ["all", "published", "draft", "scheduled", "missing"];
-const MISSING: Record<MissingInfo, string> = { category: "no category", thumbnail: "no thumbnail", description: "placeholder or no description" };
+const MISSING: Record<MissingInfo, string> = { category: "no category", description: "placeholder or no description" };
 
 // Every sermon, published or not: status tabs, search and filters (all in the URL), a bulk-action bar for the
 // ticked rows, and the table.
@@ -43,7 +43,7 @@ export default function SermonsScreen() {
   const q = useDebouncedValue(typed, 300);
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [uploadOpen, setUploadOpen] = useState(false);
+  const bulkUpload = useBulkUpload();
 
   const query = { status, missing, q, speakerId: speakerId || undefined, categoryId: categoryId || undefined, page };
   const { data, isFetching, isLoading, error, refetch } = useGetAdminSermonsQuery(query);
@@ -124,7 +124,7 @@ export default function SermonsScreen() {
         subtitle={counts ? `${plural(counts.all, "sermon")} · ${plural(speakers.length, "speaker")}` : " "}
         actions={
           <>
-            <button type="button" onClick={() => setUploadOpen(true)} className={secondaryButton}>
+            <button type="button" onClick={bulkUpload.open} className={secondaryButton}>
               <Upload className="size-4.5" aria-hidden />
               Bulk upload
             </button>
@@ -216,7 +216,6 @@ export default function SermonsScreen() {
         </div>
       )}
 
-      <BulkUploadDialog open={uploadOpen} onOpenChange={setUploadOpen} />
     </>
   );
 }

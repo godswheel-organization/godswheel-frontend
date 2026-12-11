@@ -11,7 +11,7 @@ import SermonRowMenu from "./SermonRowMenu";
 // What a sermon is missing, in words (the sermon page lists them).
 export function missingLabels(sermon: AdminSermon): string[] {
   return sermon.missing.map((item) =>
-    item === "category" ? "No category" : item === "thumbnail" ? "No thumbnail" : sermon.description ? "Placeholder description" : "Description not written yet"
+    item === "category" ? "No category" : sermon.description ? "Placeholder description" : "Description not written yet"
   );
 }
 

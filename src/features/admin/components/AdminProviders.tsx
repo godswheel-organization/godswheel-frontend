@@ -12,6 +12,8 @@ export default function AdminProviders({ children }: { children: ReactNode }) {
       {children}
       <Toaster
         position="bottom-right"
+        // Above the minimized bulk upload, when it's showing (BulkUploadTray sets this).
+        containerStyle={{ bottom: "var(--admin-toast-bottom, 16px)" }}
         toastOptions={{
           duration: 3500,
           style: {

@@ -134,7 +134,6 @@ export const adminSermonRoutes: MockRoute[] = [
           categoryCount: categories.length,
           attention: {
             noCategory: { count: noCategory.length, examples: noCategory.slice(0, 3).map((s) => s.title) },
-            noThumbnail: { count: all.filter((s) => s.missing.includes("thumbnail")).length },
             placeholderDescriptions: { count: all.filter((s) => s.missing.includes("description")).length },
             openReports: { count: groups.length, oldestAt: groups.map((g) => g.firstAt).sort()[0] ?? null },
           },
@@ -144,7 +143,7 @@ export const adminSermonRoutes: MockRoute[] = [
     },
   },
   {
-    // ?status=all|published|draft|scheduled|missing (&missing=category|thumbnail|description) &q= (title, speaker or passage) &speaker_id= &category_id= &page= &limit=
+    // ?status=all|published|draft|scheduled|missing (&missing=category|description) &q= (title, speaker or passage) &speaker_id= &category_id= &page= &limit=
     method: "GET",
     path: "/admin/sermons",
     admin: true,

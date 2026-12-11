@@ -17,7 +17,10 @@ export default function HeroPreview({ sermon }: HeroPreviewProps) {
 
   return (
     <figure className="relative mx-auto w-full max-w-md lg:max-w-none">
-      <div aria-hidden className="absolute -inset-6 rounded-[2.5rem] bg-brand-500/10 blur-3xl" />
+      <div
+        aria-hidden
+        className="absolute -inset-6 rounded-[2.5rem] bg-brand-500/10 blur-3xl"
+      />
 
       <div className="relative rounded-3xl border border-border bg-surface/80 p-5 shadow-theme-xl backdrop-blur sm:p-6">
         <div className="flex items-center justify-between text-xs font-medium text-muted">
@@ -28,16 +31,29 @@ export default function HeroPreview({ sermon }: HeroPreviewProps) {
           <span>{primaryCategory(sermon)?.name}</span>
         </div>
 
-        <SermonArtwork category={primaryCategory(sermon)?.slug} className="mt-4 aspect-video w-full rounded-2xl sm:aspect-4/3" iconClassName="size-16" />
+        <SermonArtwork
+          category={primaryCategory(sermon)?.slug}
+          className="mt-4 aspect-video w-full rounded-2xl sm:aspect-4/3"
+          iconClassName="size-16"
+        />
 
         <figcaption className="mt-5">
-          <p className="font-serif text-2xl text-foreground">{sermon.title}</p>
+          {/* Two lines at most, then "…" (the full title on hover). */}
+          <p
+            title={sermon.title}
+            className="line-clamp-2 font-serif text-[18px] text-foreground sm:text-2xl"
+          >
+            {sermon.title}
+          </p>
           <p className="mt-1 text-sm text-muted">{sermon.preacher}</p>
         </figcaption>
 
         <div aria-hidden className="mt-5">
           <div className="h-1.5 overflow-hidden rounded-full bg-surface-raised">
-            <div className="h-full rounded-full bg-brand-500" style={{ width: `${PREVIEW_PROGRESS * 100}%` }} />
+            <div
+              className="h-full rounded-full bg-brand-500"
+              style={{ width: `${PREVIEW_PROGRESS * 100}%` }}
+            />
           </div>
           {totalSeconds > 0 && (
             <div className="mt-2 flex justify-between text-xs text-gray-400">
