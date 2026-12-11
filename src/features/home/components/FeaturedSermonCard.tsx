@@ -33,7 +33,7 @@ export default function FeaturedSermonCard({ sermon }: FeaturedSermonCardProps) 
             <h2
               id="featured-sermon-title"
               title={sermon.title}
-              className="mt-0.5 line-clamp-2 text-sm font-semibold leading-snug text-foreground sm:mt-1 sm:text-xl md:font-serif md:text-3xl"
+              className="mt-0.5 line-clamp-2 text-[15px] font-semibold leading-snug text-foreground sm:mt-1 sm:text-xl md:font-serif md:text-3xl"
             >
               {sermon.title}
             </h2>
