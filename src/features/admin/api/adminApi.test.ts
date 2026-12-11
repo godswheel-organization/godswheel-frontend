@@ -82,6 +82,9 @@ describe("adminApi against the live API", () => {
     expect(isAdminLiveEndpoint({ url: "/admin/sermon-reports/r-1", method: "PATCH" })).toBe(true);
     expect(isAdminLiveEndpoint({ url: "/admin/sermon-reports/r-1", method: "DELETE" })).toBe(true);
     expect(isAdminLiveEndpoint("/admin/reports")).toBe(false);
+    expect(isAdminLiveEndpoint("/admin/users?status=all")).toBe(true);
+    expect(isAdminLiveEndpoint("/admin/users/u-1")).toBe(true);
+    expect(isAdminLiveEndpoint({ url: "/admin/users/u-1/logout-all", method: "POST" })).toBe(true);
   });
 
   it("signs in with the API's snake_case admin and saves the session", async () => {
@@ -726,6 +729,107 @@ describe("adminApi against the live API", () => {
       await store.dispatch(adminApi.endpoints.deleteReport.initiate("r-1")).unwrap();
       await vi.waitFor(() => expect(adminApi.endpoints.getReports.select({ status: "pending" })(store.getState()).data?.items).toEqual([]));
       expect(asked).toEqual(["delete", "list"]);
+    });
+  });
+
+  describe("listener accounts", () => {
+    const apiListener = {
+      id: "u-1",
+      fullName: "Grace Example",
+      email: "grace@example.com",
+      emailVerified: true,
+      emailVerifiedAt: "2026-12-02T10:00:00Z",
+      status: "verified",
+      deactivatedAt: null,
+      joinedAt: "2026-12-01T09:00:00Z",
+      lastActiveAt: null,
+      lastSignedInAt: "2026-12-10T08:00:00Z",
+      signedInDevices: 2,
+      savedSermons: 5,
+    };
+    const graceListener = {
+      id: "u-1",
+      fullName: "Grace Example",
+      email: "grace@example.com",
+      status: "verified",
+      joinedAt: "2026-12-01T09:00:00Z",
+      emailVerifiedAt: "2026-12-02T10:00:00Z",
+      deactivatedAt: null,
+      lastActiveAt: null,
+      lastSignedInAt: "2026-12-10T08:00:00Z",
+      savedCount: 5,
+      deviceCount: 2,
+    };
+
+    it("lists accounts with the API's search, status and page size, and its counts", async () => {
+      vi.stubGlobal(
+        "fetch",
+        serve({
+          "GET /admin/users?status=verified&page=2&page_size=10&search=grace": () =>
+            json(200, {
+              success: true,
+              data: {
+                users: [apiListener],
+                counts: { all: 12, verified: 9, unverified: 2, deactivated: 1 },
+                pagination: { page: 2, pageSize: 10, total: 11, totalPages: 2 },
+              },
+            }),
+        })
+      );
+      const list = await newStore().dispatch(adminApi.endpoints.getListeners.initiate({ q: " grace ", status: "verified", page: 2 })).unwrap();
+      expect(list).toEqual({
+        items: [graceListener],
+        page: 2,
+        pageSize: 10,
+        total: 11,
+        totalPages: 2,
+        counts: { all: 12, verified: 9, unverified: 2, deactivated: 1 },
+      });
+    });
+
+    it("reads one account's details", async () => {
+      vi.stubGlobal("fetch", serve({ "GET /admin/users/u-1": () => json(200, { success: true, data: { ...apiListener, signedInDevices: 3 } }) }));
+      expect(await newStore().dispatch(adminApi.endpoints.getListener.initiate("u-1")).unwrap()).toEqual({ ...graceListener, deviceCount: 3 });
+    });
+
+    it("sends each action to its own endpoint", async () => {
+      const asked: string[] = [];
+      const done = (request: Request) => {
+        asked.push(new URL(request.url).pathname.replace(/^\/v1/, ""));
+        return json(200, { success: true, data: { message: "Done." } });
+      };
+      vi.stubGlobal(
+        "fetch",
+        serve({
+          "POST /admin/users/u-1/resend-verification": done,
+          "POST /admin/users/u-1/logout-all": done,
+          "POST /admin/users/u-1/deactivate": done,
+          "POST /admin/users/u-1/reactivate": done,
+        })
+      );
+      const store = newStore();
+      for (const action of ["resend_verification", "sign_out_everywhere", "deactivate", "reactivate"] as const) {
+        await store.dispatch(adminApi.endpoints.listenerAction.initiate({ id: "u-1", action })).unwrap();
+      }
+      expect(asked).toEqual([
+        "/admin/users/u-1/resend-verification",
+        "/admin/users/u-1/logout-all",
+        "/admin/users/u-1/deactivate",
+        "/admin/users/u-1/reactivate",
+      ]);
+    });
+
+    it("passes on the API's refusal, e.g. a resend too soon", async () => {
+      vi.stubGlobal(
+        "fetch",
+        serve({
+          "POST /admin/users/u-1/resend-verification": () =>
+            json(429, { success: false, error: { code: "verification_resend_rate_limited", message: "Please wait before sending another email.", details: null } }),
+        })
+      );
+      await expect(
+        newStore().dispatch(adminApi.endpoints.listenerAction.initiate({ id: "u-1", action: "resend_verification" })).unwrap()
+      ).rejects.toMatchObject({ status: 429 });
     });
   });
 });

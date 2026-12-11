@@ -86,7 +86,7 @@ beforeEach(async () => {
   store = createMemoryStore();
   token = null;
   await seedIfEmpty(store, NOW);
-  await seedAdminState(store, CATALOGUE, NOW);
+  await seedAdminState(store, CATALOGUE);
 });
 
 describe("admin auth", () => {
@@ -238,35 +238,5 @@ describe("admin curation", () => {
         },
       },
     });
-  });
-});
-
-describe("admin users", () => {
-  beforeEach(signIn);
-
-  it("lists listeners with their status, and acts on an account", async () => {
-    const users = (await call("GET", "/admin/users?status=unverified")).data as { data: { id: string; status: string }[]; meta: { counts: Record<string, number> } };
-    expect(users.data.map((u) => u.id)).toEqual(["user_example_grace"]);
-    expect(users.meta.counts).toMatchObject({ all: 5, deactivated: 1 });
-
-    expect((await call("POST", "/admin/users/user_example_david/actions", { body: { action: "resend_verification" } })).status).toBe(409);
-    const deactivated = await call("POST", "/admin/users/user_example_david/actions", { body: { action: "deactivate" } });
-    expect(deactivated).toMatchObject({ data: { data: { status: "deactivated", deviceCount: 0 } } });
-  });
-
-  it("pages the listeners, newest first", async () => {
-    type Page = { data: { id: string }[]; meta: { page: number; pageSize: number; total: number; totalPages: number } };
-    const first = (await call("GET", "/admin/users?limit=2")).data as Page;
-    expect(first.meta).toMatchObject({ page: 1, pageSize: 2, total: 5, totalPages: 3 });
-    expect(first.data.map((u) => u.id)).toEqual(["user_example_grace", "user_example_david"]);
-    const last = (await call("GET", "/admin/users?limit=2&page=3")).data as Page;
-    expect(last.data).toHaveLength(1);
-    // A page past the end gives the last one, not an empty list.
-    expect(((await call("GET", "/admin/users?limit=2&page=9")).data as Page).meta.page).toBe(3);
-  });
-
-  it("never shows a listener's notes or what they listened to", async () => {
-    const users = (await call("GET", "/admin/users")).data as { data: Record<string, unknown>[] };
-    for (const user of users.data) expect(Object.keys(user).sort()).toEqual(["deviceCount", "email", "fullName", "id", "joinedAt", "lastActiveAt", "savedCount", "status"]);
   });
 });

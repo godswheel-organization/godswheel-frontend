@@ -10,7 +10,6 @@ import type { ApiPage, ApiSermon, ApiSermonSummary } from "@/features/sermons/li
 import { libraryVersion } from "@/features/admin/lib/libraryVersion";
 import { API_BASE_URL } from "../../../auth/apiBase";
 import { field, text, type MockContext } from "../../http";
-import { records, type StoredUser } from "../../records";
 import type { MockStore } from "../../store";
 
 // The admin mock's data: one record in the mock store, made on first use from the live API's catalogue (so the
@@ -33,12 +32,6 @@ export interface StoredSpeaker {
   imageUrl: string | null;
 }
 
-export interface ListenerMeta {
-  deactivated?: boolean;
-  lastActiveAt?: string | null;
-  devices?: number;
-}
-
 export interface AdminState {
   sermons: StoredSermon[];
   // In the order the app shows them.
@@ -47,7 +40,6 @@ export interface AdminState {
   curation: Curation;
   // Newest first.
   history: HistoryEntry[];
-  listeners: Record<string, ListenerMeta>;
 }
 
 export type Catalogue = Pick<AdminState, "sermons" | "categories" | "speakers">;
@@ -203,40 +195,15 @@ export async function loadLiveCatalogue(): Promise<Catalogue> {
   };
 }
 
-// ---- Example listeners (mock only) ----
-
-const daysAgo = (now: Date, days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
-
-// Fictional people with example.com addresses, so the Users screen has someone to help.
-function exampleListeners(now: Date): { user: StoredUser; meta: ListenerMeta }[] {
-  const person = (id: string, fullName: string, email: string, joined: number, verified: boolean) => {
-    const [firstName, ...rest] = fullName.split(" ");
-    return { id, firstName, lastName: rest.join(" "), email, passwordHash: "", emailVerified: verified, createdAt: daysAgo(now, joined) };
-  };
-  return [
-    { user: person("user_example_grace", "Grace Adeyemi", "grace@example.com", 2, false), meta: { lastActiveAt: null, devices: 0 } },
-    { user: person("user_example_david", "David Okoro", "david@example.com", 4, true), meta: { lastActiveAt: daysAgo(now, 0.1), devices: 2 } },
-    { user: person("user_example_mary", "Mary Ibe", "mary@example.com", 5, true), meta: { lastActiveAt: daysAgo(now, 1), devices: 1 } },
-    { user: person("user_example_samuel", "Samuel Eze", "samuel@example.com", 8, true), meta: { lastActiveAt: daysAgo(now, 7), devices: 0, deactivated: true } },
-  ];
-}
-
 // ---- The stored state ----
 
-export async function seedAdminState(store: MockStore, catalogue: Catalogue, now = new Date()): Promise<AdminState> {
+export async function seedAdminState(store: MockStore, catalogue: Catalogue): Promise<AdminState> {
   const state: AdminState = {
     // A copy: the store (IndexedDB clones; the tests' in-memory one doesn't) must never share objects with the caller.
     ...structuredClone(catalogue),
     curation: { lead: { mode: "newest", sermonId: null, until: null }, picks: [], verses: [] },
     history: [],
-    listeners: {},
   };
-
-  const db = records(store);
-  const users = await db.users.all();
-  const examples = exampleListeners(now).filter(({ user }) => !users.some((existing) => existing.id === user.id));
-  await db.users.save([...users, ...examples.map(({ user }) => user)]);
-  for (const { user, meta } of examples) state.listeners[user.id] = meta;
 
   await store.set(STATE_KEY, state);
   return state;
@@ -252,7 +219,7 @@ export async function loadAdminState(context: Pick<MockContext, "store" | "now">
     (await (() => {
       let pending = seeding.get(context.store);
       if (!pending) {
-        pending = loader().then((catalogue) => seedAdminState(context.store, catalogue, context.now()));
+        pending = loader().then((catalogue) => seedAdminState(context.store, catalogue));
         pending.catch(() => seeding.delete(context.store));
         seeding.set(context.store, pending);
       }

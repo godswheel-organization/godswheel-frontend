@@ -199,14 +199,21 @@ export const MAX_PICKS = 8;
 
 export type ListenerStatus = "verified" | "unverified" | "deactivated";
 
+// A listener's account as an admin sees it (GET /admin/users, /admin/users/:id): its state and counts, never what
+// they wrote or listened to.
 export interface Listener {
   id: string;
   fullName: string;
   email: string;
   status: ListenerStatus;
   joinedAt: string;
+  emailVerifiedAt: string | null;
+  deactivatedAt: string | null;
+  // The last request they made signed in (updated at most every five minutes), and when they last signed in.
   lastActiveAt: string | null;
+  lastSignedInAt: string | null;
   savedCount: number;
+  // Sessions still valid; the API keeps no device names.
   deviceCount: number;
 }
 
@@ -216,10 +223,11 @@ export interface ListenerPage {
   pageSize: number;
   total: number;
   totalPages: number;
-  // How many accounts each status pill would show, ignoring the search.
+  // How many accounts each status pill would show, for the current search.
   counts: Record<"all" | ListenerStatus, number>;
 }
 
+// What an admin can do to an account.
 export type ListenerAction = "resend_verification" | "sign_out_everywhere" | "deactivate" | "reactivate";
 
 // ---- Reports ----
