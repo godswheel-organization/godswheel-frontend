@@ -21,7 +21,9 @@ export interface AdminSignInRequest {
 export type SermonStatus = "published" | "draft" | "scheduled";
 
 // What a sermon is missing that listeners would notice.
-export type MissingInfo = "category" | "thumbnail" | "description";
+// What a sermon still needs before it's complete. The thumbnail isn't one: it's optional (listeners see the main
+// category's artwork without one).
+export type MissingInfo = "category" | "description";
 
 // A passage, chosen from lists in the editor so it always matches a real book, chapter and verses.
 export interface AdminScripture {
@@ -143,7 +145,6 @@ export interface AdminOverview {
   newListenersThisWeek: number | null;
   attention: {
     noCategory: { count: number; examples: string[] };
-    noThumbnail: { count: number };
     placeholderDescriptions: { count: number };
     openReports: { count: number; oldestAt: string | null };
   };

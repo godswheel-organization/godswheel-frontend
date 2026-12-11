@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { AlignLeft, Flag, Image as ImageIcon, Plus, Tag, type LucideIcon } from "lucide-react";
+import { AlignLeft, Flag, Plus, Tag, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { Skeleton } from "@/shared/ui/skeleton/Skeleton";
 import { useGetAdminSpeakersQuery, useGetListeningActivityQuery, useGetOverviewQuery } from "../../api/adminApi";
-import type { ListeningDay, ListeningPeriod } from "../../types";
+import type { AdminOverview, ListeningDay, ListeningPeriod } from "../../types";
 import { formatAgo, formatMinutes, plural } from "../../lib/format";
 import { ADMIN_ROUTES } from "../../lib/routes";
 import { Card, CardHeader } from "../ui/Card";
@@ -125,10 +125,10 @@ interface AttentionItem {
   href: string;
 }
 
-function NeedsAttention({ overview, loading }: { overview?: ReturnType<typeof useGetOverviewQuery>["data"]; loading: boolean }) {
+function NeedsAttention({ overview, loading }: { overview?: AdminOverview; loading: boolean }) {
   const items: AttentionItem[] = [];
   if (overview) {
-    const { noCategory, noThumbnail, placeholderDescriptions, openReports } = overview.attention;
+    const { noCategory, placeholderDescriptions, openReports } = overview.attention;
     if (noCategory.count > 0) {
       const more = noCategory.count - noCategory.examples.length;
       items.push({
@@ -139,17 +139,6 @@ function NeedsAttention({ overview, loading }: { overview?: ReturnType<typeof us
         body: `They don't show under any chip. ${noCategory.examples.join(", ")}${more > 0 ? ` and ${more} more` : ""}.`,
         action: "Assign",
         href: ADMIN_ROUTES.sermonsWith({ status: "missing", missing: "category" }),
-      });
-    }
-    if (noThumbnail.count > 0) {
-      items.push({
-        key: "thumbnail",
-        icon: ImageIcon,
-        tone: "bg-brand-50 text-brand-500",
-        title: `${plural(noThumbnail.count, "sermon")} ${noThumbnail.count === 1 ? "has" : "have"} no thumbnail`,
-        body: "Listeners see the category icon instead of artwork.",
-        action: "Review",
-        href: ADMIN_ROUTES.sermonsWith({ status: "missing", missing: "thumbnail" }),
       });
     }
     if (placeholderDescriptions.count > 0) {
@@ -189,7 +178,7 @@ function NeedsAttention({ overview, loading }: { overview?: ReturnType<typeof us
           ))}
         </div>
       ) : items.length === 0 ? (
-        <p className="px-6 py-10 text-center text-sm text-muted">Nothing needs attention. Every sermon has a category, artwork and a description.</p>
+        <p className="px-6 py-10 text-center text-sm text-muted">Nothing needs attention. Every sermon has a category and a description.</p>
       ) : (
         <ul>
           {items.map(({ key, icon: Icon, tone, title, body, action, href }) => (

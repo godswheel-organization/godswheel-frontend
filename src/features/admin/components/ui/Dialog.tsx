@@ -16,10 +16,12 @@ interface DialogProps {
   // The buttons along the bottom.
   footer?: ReactNode;
   wide?: boolean;
+  // Buttons beside the close button, e.g. to minimize.
+  actions?: ReactNode;
 }
 
 // A centred dialog. Radix traps focus, closes on Escape and locks the page's scrolling.
-export default function Dialog({ open, onOpenChange, title, description, children, footer, wide }: DialogProps) {
+export default function Dialog({ open, onOpenChange, title, description, children, footer, wide, actions }: DialogProps) {
   const returnFocus = useReturnFocus();
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
@@ -38,9 +40,12 @@ export default function Dialog({ open, onOpenChange, title, description, childre
               <RadixDialog.Title className="text-lg font-semibold text-foreground">{title}</RadixDialog.Title>
               {description && <div className="mt-1 text-sm text-muted">{description}</div>}
             </div>
-            <RadixDialog.Close aria-label="Close" className={cn(iconButton, "-mr-2 -mt-1")}>
-              <X className="size-5" aria-hidden />
-            </RadixDialog.Close>
+            <div className="-mr-2 -mt-1 flex shrink-0 items-center gap-1">
+              {actions}
+              <RadixDialog.Close aria-label="Close" className={iconButton}>
+                <X className="size-5" aria-hidden />
+              </RadixDialog.Close>
+            </div>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3 sm:px-6">{children}</div>
           {footer && <div className="flex flex-wrap justify-end gap-3 border-t border-border px-5 py-4 sm:px-6">{footer}</div>}

@@ -252,7 +252,6 @@ function toAdminSermon(api: ApiSermon): AdminSermon {
   const description = api.description?.trim() ?? "";
   const missing: MissingInfo[] = [];
   if (categoryIds.length === 0) missing.push("category");
-  if (!api.thumbnailUrl) missing.push("thumbnail");
   if ("description" in api && !description) missing.push("description");
   return {
     id: api.id,
@@ -317,6 +316,41 @@ const upload = (url: string, file: Blob, name: string): FetchArgs => {
 };
 
 type Fetch = (args: string | FetchArgs) => ReturnType<AdminBaseQuery>;
+
+// Files go straight to the API, not through this app's /api/v1 forwarding (next.config.ts): Next.js passes on at most
+// the first 10MB of a forwarded request's body (experimental.proxyClientMaxBodySize), so a longer recording reached
+// the API cut short and the upload failed. The API accepts requests from this app's origin (its FRONTEND_URLS).
+const DIRECT_API_URL = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/+$/, "");
+
+// Sends a file with the admin's token, saying how much has gone up as it goes (fetch can't report that). Answers like
+// the base query, so the caller handles it the same way.
+export function uploadDirect(url: string, file: Blob, name: string, onProgress?: (fraction: number) => void): Promise<Result<unknown>> {
+  return new Promise((resolve) => {
+    const form = new FormData();
+    form.append("file", file, name);
+    const request = new XMLHttpRequest();
+    request.open("POST", `${DIRECT_API_URL}${url}`);
+    const token = getAdminAccessToken();
+    if (token) request.setRequestHeader("Authorization", `Bearer ${token}`);
+    request.upload.onprogress = (event) => {
+      if (onProgress && event.lengthComputable && event.total > 0) onProgress(Math.min(1, event.loaded / event.total));
+    };
+    request.onload = () => {
+      let data: unknown = request.responseText || null;
+      try {
+        data = request.responseText ? JSON.parse(request.responseText) : null;
+      } catch {
+        // Not JSON: passed on as text.
+      }
+      if (request.status >= 200 && request.status < 300) {
+        onProgress?.(1);
+        resolve({ data });
+      } else resolve({ error: { status: request.status, data } });
+    };
+    request.onerror = () => resolve({ error: { status: "FETCH_ERROR", error: "Couldn't reach the server." } });
+    request.send(form);
+  });
+}
 type Result<T> = { data: T } | { error: FetchBaseQueryError };
 
 const wholeSeconds = (seconds: number) => Math.max(1, Math.round(seconds));
@@ -399,6 +433,8 @@ export interface SermonUpload {
   audio: File;
   // The cropped artwork, if any.
   thumbnail?: Blob | null;
+  // How much of the recording has gone up, 0 to 1, as it goes.
+  onProgress?: (fraction: number) => void;
 }
 
 // Everything an admin change could alter, refreshed after each one (the dashboard counts and History included).
@@ -499,7 +535,6 @@ export const adminApi = createApi({
             newListenersThisWeek: count(live.new_listeners_this_week ?? live.newListenersThisWeek),
             attention: {
               noCategory: { count: noCategory.length, examples: noCategory.slice(0, 3).map((sermon) => sermon.title) },
-              noThumbnail: { count: all.filter((sermon) => sermon.missing.includes("thumbnail")).length },
               placeholderDescriptions: { count: 0 },
               openReports,
             },
@@ -568,7 +603,7 @@ export const adminApi = createApi({
     // the recording (and artwork), then finalizes. The API creates the sermon in the background, so it reaches the
     // list a few seconds later. The bulk upload sends each sermon through here too.
     createSermon: builder.mutation<{ uploadId: string }, SermonUpload>({
-      async queryFn({ input, audio, thumbnail }, _api, _extraOptions, fetch) {
+      async queryFn({ input, audio, thumbnail, onProgress }, api, _extraOptions, fetch) {
         const contentType = audioContentType(audio);
         if (!contentType) return failure(422, "unsupported_audio", "Use an MP3, M4A or WAV file.");
         // The API needs the recording's length (whole seconds, at least 1), so nothing goes up without one.
@@ -599,11 +634,24 @@ export const adminApi = createApi({
         const uploadId = data?.upload_id ?? data?.uploadId ?? data?.id;
         if (!uploadId) return failure(502, "unexpected_upload", "The server accepted the sermon but didn't say where to send the recording. Tell the API team.");
         const base = `/admin/sermons/uploads/${encodeURIComponent(uploadId)}`;
-        const sentAudio = await fetch(upload(`${base}/audio`, audio, audio.name));
-        if (sentAudio.error) return { error: sentAudio.error };
+        // In the browser, straight to the API (see uploadDirect); elsewhere (tests), through the base query. Each file
+        // carries the type it was declared with: the API turns down a file whose type differs (a browser may call an
+        // .m4a "audio/x-m4a", or a .wav "audio/x-wav").
+        const sendFile = async (url: string, file: Blob, name: string, type: string, progress?: (fraction: number) => void) => {
+          const typed = file.type === type ? file : new Blob([file], { type });
+          const sent = typeof XMLHttpRequest !== "undefined" ? await uploadDirect(url, typed, name, progress) : await fetch(upload(url, typed, name));
+          // Sent outside the base query, so its signed-out handling is done here.
+          if ("error" in sent && sent.error?.status === 401) {
+            clearAdminSession();
+            api.dispatch(adminApi.util.invalidateTags(["Session"]));
+          }
+          return sent;
+        };
+        const sentAudio = await sendFile(`${base}/audio`, audio, audio.name, contentType, onProgress);
+        if ("error" in sentAudio && sentAudio.error) return { error: sentAudio.error };
         if (thumbnail) {
-          const sentThumbnail = await fetch(upload(`${base}/thumbnail`, thumbnail, thumbnailName));
-          if (sentThumbnail.error) return { error: sentThumbnail.error };
+          const sentThumbnail = await sendFile(`${base}/thumbnail`, thumbnail, thumbnailName, thumbnailType ?? "image/jpeg");
+          if ("error" in sentThumbnail && sentThumbnail.error) return { error: sentThumbnail.error };
         }
         const finalized = await fetch({ url: `${base}/finalize`, method: "POST" });
         if (finalized.error) return { error: finalized.error };

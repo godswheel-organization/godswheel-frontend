@@ -28,11 +28,16 @@ export default function FeaturedSermonCard({ sermon }: FeaturedSermonCardProps) 
         <div className="flex items-start gap-3 sm:gap-4">
           <SermonArtwork category={primaryCategory(sermon)?.slug} className="size-16 shrink-0 sm:size-20 md:hidden" iconClassName="size-6 sm:size-7" />
           <div className="min-w-0 sm:pt-1">
-            <p className="text-[13px] text-muted sm:text-sm">{HOME_COPY.latestLabel}</p>
-            <h2 id="featured-sermon-title" className="mt-0.5 text-[18px] font-semibold leading-snug text-foreground sm:mt-1 sm:text-xl md:font-serif md:text-3xl">
+            <p className="text-[12px] text-muted sm:text-sm">{HOME_COPY.latestLabel}</p>
+            {/* Two lines at most, then "…": the full title shows on hover, and screen readers read it whole. */}
+            <h2
+              id="featured-sermon-title"
+              title={sermon.title}
+              className="mt-0.5 line-clamp-2 text-sm font-semibold leading-snug text-foreground sm:mt-1 sm:text-xl md:font-serif md:text-3xl"
+            >
               {sermon.title}
             </h2>
-            <p className="mt-0.5 text-[13px] text-muted sm:mt-1 sm:text-base">{sermon.preacher}</p>
+            <p className="mt-0.5 text-[12px] text-muted sm:mt-1 sm:text-base">{sermon.preacher}</p>
             <p className="mt-1 hidden text-sm text-gray-400 md:block">{formatSermonMeta(sermon)}</p>
           </div>
         </div>

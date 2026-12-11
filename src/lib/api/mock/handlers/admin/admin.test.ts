@@ -119,7 +119,7 @@ describe("admin sermons", () => {
   it("flags what's missing, treating a description shared by several sermons as a placeholder", async () => {
     const { data, meta } = await list();
     const hope = data.find((s) => s.id === "s2")!;
-    expect(hope.missing).toEqual(["category", "thumbnail", "description"]);
+    expect(hope.missing).toEqual(["category", "description"]);
     expect(data.find((s) => s.id === "s3")!.missing).toEqual([]);
     expect(meta.counts).toMatchObject({ all: 4, published: 4, draft: 0, missing: 3 });
   });
