@@ -1,6 +1,7 @@
 import Link from "next/link";
 import PassageChips from "@/features/bible/components/PassageChips";
 import SaveSermonButton from "@/features/library/components/SaveSermonButton";
+import SermonNoteCard from "@/features/notes/components/SermonNoteCard";
 import SermonPlayButton from "@/features/player/components/SermonPlayButton";
 import { ROUTES } from "@/lib/routes";
 import PageHeader from "@/shared/layouts/PageHeader";
@@ -54,6 +55,9 @@ export default function SermonDetail({ sermon }: SermonDetailProps) {
               iconClassName="size-5 sm:size-6"
             />
           </div>
+
+          {/* With the actions above: writing a note is something you do with this sermon, and here it's in view. */}
+          <SermonNoteCard sermon={sermon} className="mt-4 md:max-w-md" />
 
           {sermon.description && (
             <section aria-labelledby="description-title" className="mt-8">
