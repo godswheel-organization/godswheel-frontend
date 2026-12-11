@@ -46,21 +46,21 @@ export default function SermonNoteCard({ sermon, className }: { sermon: Sermon; 
   return (
     <>
       {note ? (
-        <button type="button" onClick={openNote} className={cn(card, "items-start", className)}>
+        // Two lines, like the empty card: "Your note" and when it was edited, then the note's first line.
+        <button type="button" onClick={openNote} className={cn(card, className)}>
           <span className={badge}>
             <NotebookPen className="size-4" strokeWidth={1.75} aria-hidden />
           </span>
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="flex items-center justify-between gap-3">
-              <span className="text-sm font-semibold text-foreground">Your note</span>
-              <span className="inline-flex items-center gap-0.5 text-[13px] font-medium text-brand-500">
-                Edit
-                <ChevronRight className="size-3.5" aria-hidden />
-              </span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="flex items-baseline gap-2">
+              <span className="shrink-0 text-sm font-semibold text-foreground">Your note</span>
+              {edited && <span className="truncate text-[11px] text-gray-400">{edited}</span>}
             </span>
-            {/* The note as plain text, its first two lines. */}
-            <span className="line-clamp-2 whitespace-pre-line text-[13px] leading-relaxed text-muted">{note.text}</span>
-            {edited && <span className="mt-0.5 text-[11px] text-gray-400">{edited}</span>}
+            <span className="truncate text-[13px] text-muted">{note.text.replace(/\s+/g, " ")}</span>
+          </span>
+          <span className="inline-flex shrink-0 items-center gap-0.5 text-[13px] font-medium text-brand-500">
+            Edit
+            <ChevronRight className="size-3.5" aria-hidden />
           </span>
         </button>
       ) : (
