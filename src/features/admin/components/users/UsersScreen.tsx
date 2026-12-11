@@ -3,10 +3,9 @@
 import { useState } from "react";
 import { Search, ShieldCheck } from "lucide-react";
 import toast from "react-hot-toast";
-import { env } from "@/lib/env";
 import { cn } from "@/lib/utils/cn";
 import { useDebouncedValue } from "@/shared/hooks/useDebouncedValue";
-import { useGetListenersQuery, useListenerActionMutation } from "../../api/adminApi";
+import { useGetListenerQuery, useGetListenersQuery, useListenerActionMutation } from "../../api/adminApi";
 import { formatDate, formatDay, initials } from "../../lib/format";
 import type { Listener, ListenerAction, ListenerStatus } from "../../types";
 import Dialog from "../ui/Dialog";
@@ -36,10 +35,7 @@ export default function UsersScreen() {
 
   return (
     <>
-      <PageHeader
-        title="Users"
-        subtitle={env.NEXT_PUBLIC_USE_MOCK_API ? "Help listeners with their accounts. In mock mode, the people listed are examples." : "Help listeners with their accounts."}
-      />
+      <PageHeader title="Users" subtitle="Help listeners with their accounts." />
 
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <label className="relative md:w-[26rem]">
@@ -104,7 +100,7 @@ export default function UsersScreen() {
                             <StatusBadge tone={STATUS[listener.status].tone}>{STATUS[listener.status].label}</StatusBadge>
                           </td>
                           <td className="px-3 py-3 text-sm whitespace-nowrap text-muted">{formatDate(listener.joinedAt)}</td>
-                          <td className="px-3 py-3 pr-6 text-sm whitespace-nowrap text-muted">{listener.lastActiveAt ? formatDay(listener.lastActiveAt) : "Never signed in"}</td>
+                          <td className="px-3 py-3 pr-6 text-sm whitespace-nowrap text-muted">{lastSeen(listener)}</td>
                         </tr>
                       );
                     })}
@@ -128,6 +124,12 @@ export default function UsersScreen() {
       )}
     </>
   );
+}
+
+// When they were last seen: their last activity, or failing that their last sign-in.
+function lastSeen(listener: Listener) {
+  const at = listener.lastActiveAt ?? listener.lastSignedInAt;
+  return at ? formatDay(at) : "Never signed in";
 }
 
 function Avatar({ name, large }: { name: string; large?: boolean }) {
@@ -158,7 +160,10 @@ const DONE: Record<ListenerAction, string> = {
   reactivate: "Account reactivated",
 };
 
-function ListenerPanel({ listener }: { listener: Listener }) {
+// One account in full (GET /admin/users/:id), fetched fresh when it's picked; the list's copy shows meanwhile.
+function ListenerPanel({ listener: fromList }: { listener: Listener }) {
+  const { data: fresh, isFetching } = useGetListenerQuery(fromList.id);
+  const listener = fresh ?? fromList;
   const [act, { isLoading }] = useListenerActionMutation();
   const [confirming, setConfirming] = useState<ListenerAction | null>(null);
 
@@ -173,16 +178,18 @@ function ListenerPanel({ listener }: { listener: Listener }) {
     }
   };
 
+  const verified = listener.status !== "unverified";
   const facts: [string, string][] = [
-    ["Email", listener.status === "unverified" ? "Not verified" : "Verified"],
+    ["Email", verified ? (listener.emailVerifiedAt ? `Verified ${formatDate(listener.emailVerifiedAt)}` : "Verified") : "Not verified"],
     ["Signed-in devices", String(listener.deviceCount)],
     ["Saved sermons", String(listener.savedCount)],
     ["Joined", formatDate(listener.joinedAt)],
+    ["Last active", lastSeen(listener)],
   ];
   const confirm = confirming ? CONFIRM[confirming] : undefined;
 
   return (
-    <aside aria-labelledby="user-title" className="flex flex-col gap-5 rounded-[20px] border border-border bg-surface p-5 sm:p-6 xl:sticky xl:top-8">
+    <aside aria-labelledby="user-title" aria-busy={isFetching} className="flex flex-col gap-5 rounded-[20px] border border-border bg-surface p-5 sm:p-6 xl:sticky xl:top-8">
       <div className="flex items-center gap-3.5">
         <Avatar name={listener.fullName} large />
         <div className="min-w-0">
@@ -196,7 +203,7 @@ function ListenerPanel({ listener }: { listener: Listener }) {
         {facts.map(([label, value]) => (
           <div key={label} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
             <dt className="text-muted">{label}</dt>
-            <dd className={cn("font-medium", label === "Email" && listener.status === "unverified" ? "text-warning-700" : "text-foreground")}>{value}</dd>
+            <dd className={cn("text-right font-medium", label === "Email" && !verified ? "text-warning-700" : "text-foreground")}>{value}</dd>
           </div>
         ))}
       </dl>
@@ -212,9 +219,12 @@ function ListenerPanel({ listener }: { listener: Listener }) {
           </button>
         )}
         {listener.status === "deactivated" ? (
-          <button type="button" className={`${smallButton} w-full`} disabled={isLoading} onClick={() => void run("reactivate")}>
-            Reactivate account
-          </button>
+          <>
+            {listener.deactivatedAt && <p className="text-sm text-muted">Deactivated {formatDate(listener.deactivatedAt)}. They can&rsquo;t sign in.</p>}
+            <button type="button" className={`${smallButton} w-full`} disabled={isLoading} onClick={() => void run("reactivate")}>
+              Reactivate account
+            </button>
+          </>
         ) : (
           <button type="button" className={`${dangerButton} w-full`} disabled={isLoading} onClick={() => setConfirming("deactivate")}>
             Deactivate account

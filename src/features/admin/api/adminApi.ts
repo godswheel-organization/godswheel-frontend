@@ -87,6 +87,13 @@ export const ADMIN_LIVE_ENDPOINTS = [
   "GET /admin/sermon-reports/:id",
   "PATCH /admin/sermon-reports/:id",
   "DELETE /admin/sermon-reports/:id",
+  "GET /admin/users",
+  "GET /admin/users/:id",
+  "POST /admin/users/:id/resend-verification",
+  "POST /admin/users/:id/logout-all",
+  "POST /admin/users/:id/deactivate",
+  // TODO(backend): being added; the path assumes it matches deactivate's.
+  "POST /admin/users/:id/reactivate",
 ];
 
 const ADMIN_LIVE_PATTERNS = ADMIN_LIVE_ENDPOINTS.map(
@@ -174,6 +181,37 @@ interface ApiSermonReport {
   updatedAt?: string;
   sermon?: { id: string; title?: string | null; slug?: string | null } | null;
   user?: { id: string; full_name?: string | null; fullName?: string | null; email?: string | null } | null;
+}
+
+// GET /admin/users and /admin/users/:id (camelCase, as the API sends it; snake_case is read too).
+interface ApiListener {
+  id: string;
+  fullName?: string;
+  full_name?: string;
+  email: string;
+  status?: string;
+  emailVerified?: boolean;
+  email_verified?: boolean;
+  emailVerifiedAt?: string | null;
+  email_verified_at?: string | null;
+  deactivatedAt?: string | null;
+  deactivated_at?: string | null;
+  joinedAt?: string;
+  joined_at?: string;
+  lastActiveAt?: string | null;
+  last_active_at?: string | null;
+  lastSignedInAt?: string | null;
+  last_signed_in_at?: string | null;
+  savedSermons?: number;
+  saved_sermons?: number;
+  signedInDevices?: number;
+  signed_in_devices?: number;
+}
+
+interface ApiListenerList {
+  users: ApiListener[];
+  counts?: Partial<Record<"all" | ListenerStatus, number>>;
+  pagination?: { page?: number; pageSize?: number; page_size?: number; total?: number; totalPages?: number; total_pages?: number };
 }
 
 interface ApiPageMeta {
@@ -450,6 +488,35 @@ function toReportPage(data: ApiSermonReport[], meta: ApiPageMeta | undefined, as
     totalPages: meta?.totalPages ?? meta?.total_pages ?? Math.ceil(total / Math.max(1, pageSize)),
   };
 }
+
+const LISTENER_STATUSES: ListenerStatus[] = ["verified", "unverified", "deactivated"];
+const LISTENER_PAGE_SIZE = 10;
+
+export function toListener(api: ApiListener): Listener {
+  const deactivatedAt = api.deactivatedAt ?? api.deactivated_at ?? null;
+  const verified = api.emailVerified ?? api.email_verified ?? false;
+  const status = LISTENER_STATUSES.find((known) => known === api.status) ?? (deactivatedAt ? "deactivated" : verified ? "verified" : "unverified");
+  return {
+    id: api.id,
+    fullName: api.fullName ?? api.full_name ?? "",
+    email: api.email,
+    status,
+    joinedAt: api.joinedAt ?? api.joined_at ?? "",
+    emailVerifiedAt: api.emailVerifiedAt ?? api.email_verified_at ?? null,
+    deactivatedAt,
+    lastActiveAt: api.lastActiveAt ?? api.last_active_at ?? null,
+    lastSignedInAt: api.lastSignedInAt ?? api.last_signed_in_at ?? null,
+    savedCount: api.savedSermons ?? api.saved_sermons ?? 0,
+    deviceCount: api.signedInDevices ?? api.signed_in_devices ?? 0,
+  };
+}
+
+const LISTENER_ACTION_PATH: Record<ListenerAction, string> = {
+  resend_verification: "resend-verification",
+  sign_out_everywhere: "logout-all",
+  deactivate: "deactivate",
+  reactivate: "reactivate",
+};
 
 const totalOf = (result: { data?: unknown }) => {
   const meta = (result.data as { meta?: ApiPageMeta } | undefined)?.meta;
@@ -926,18 +993,40 @@ export const adminApi = createApi({
     }),
 
     // ---- Users ----
+    // Listener accounts (admins aren't listed), newest first, by name or email and status. The counts are for the
+    // current search.
     getListeners: builder.query<ListenerPage, { q?: string; status?: "all" | ListenerStatus; page?: number; pageSize?: number }>({
-      query: ({ q, status = "all", page = 1, pageSize }) => ({
+      query: ({ q, status = "all", page = 1, pageSize = LISTENER_PAGE_SIZE }) => ({
         url: "/admin/users",
-        params: { status, page, ...(q?.trim() && { q: q.trim() }), ...(pageSize && { limit: pageSize }) },
+        params: { status, page, page_size: pageSize, ...(q?.trim() && { search: q.trim() }) },
       }),
-      transformResponse: ({ data, meta }: { data: Listener[]; meta: Omit<ListenerPage, "items"> }): ListenerPage => ({ items: data, ...meta }),
+      transformResponse: ({ data }: { data: ApiListenerList }, _meta, { pageSize: asked = LISTENER_PAGE_SIZE }): ListenerPage => {
+        const items = data.users.map(toListener);
+        const pageSize = data.pagination?.pageSize ?? data.pagination?.page_size ?? asked;
+        const total = data.pagination?.total ?? items.length;
+        const counts = data.counts ?? {};
+        return {
+          items,
+          page: data.pagination?.page ?? 1,
+          pageSize,
+          total,
+          totalPages: data.pagination?.totalPages ?? data.pagination?.total_pages ?? Math.ceil(total / Math.max(1, pageSize)),
+          counts: { all: counts.all ?? total, verified: counts.verified ?? 0, unverified: counts.unverified ?? 0, deactivated: counts.deactivated ?? 0 },
+        };
+      },
       providesTags: ["Users"],
     }),
-    listenerAction: builder.mutation<Listener, { id: string; action: ListenerAction }>({
-      query: ({ id, action }) => ({ url: `/admin/users/${encodeURIComponent(id)}/actions`, method: "POST", body: { action } }),
-      transformResponse: ({ data }: { data: Listener }) => data,
-      invalidatesTags: ["Users", "History"],
+    // One account, fresh: its devices, saved sermons and last activity.
+    getListener: builder.query<Listener, string>({
+      query: (id) => `/admin/users/${encodeURIComponent(id)}`,
+      transformResponse: ({ data }: { data: ApiListener }) => toListener(data),
+      providesTags: (_result, _error, id) => [{ type: "Users", id }],
+    }),
+    // The API answers each with a message, not the account, so the list and the account are fetched again.
+    listenerAction: builder.mutation<null, { id: string; action: ListenerAction }>({
+      query: ({ id, action }) => ({ url: `/admin/users/${encodeURIComponent(id)}/${LISTENER_ACTION_PATH[action]}`, method: "POST" }),
+      transformResponse: () => null,
+      invalidatesTags: ["Users"],
     }),
 
     // ---- Reports ----
@@ -1028,6 +1117,7 @@ export const {
   useGetCurationQuery,
   useSaveCurationMutation,
   useGetListenersQuery,
+  useGetListenerQuery,
   useListenerActionMutation,
   useGetReportsQuery,
   useGetReportCountsQuery,
