@@ -71,7 +71,7 @@ function CurationForm({ saved }: { saved: Curation }) {
   return (
     <>
       <PageHeader
-        title="Home and curation"
+        title="Home & Curation"
         subtitle="Choose what listeners see first. With no picks, Home shows the newest sermons."
         actions={
           <>

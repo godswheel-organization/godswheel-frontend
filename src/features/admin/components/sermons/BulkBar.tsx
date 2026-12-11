@@ -2,16 +2,16 @@
 
 import { useState } from "react";
 import toast from "react-hot-toast";
-import { useBulkUpdateSermonsMutation } from "../../api/adminApi";
+import { useBulkUpdateSermonsMutation, useDeleteSermonsMutation } from "../../api/adminApi";
 import { plural } from "../../lib/format";
 import type { AdminCategory, AdminSermon, AdminSpeaker, BulkSermonAction } from "../../types";
 import SpeakerPicker from "../sermon-editor/SpeakerPicker";
 import Dialog from "../ui/Dialog";
 import { Field, Select } from "../ui/fields";
 import { adminErrorMessage, FormError } from "../ui/states";
-import { primaryButton, secondaryButton, smallButton } from "../ui/styles";
+import { dangerButton, dangerSolidButton, primaryButton, secondaryButton, smallButton } from "../ui/styles";
 
-type Open = "category" | "speaker" | "unpublish" | null;
+type Open = "category" | "speaker" | "unpublish" | "delete" | null;
 
 // Shown while rows are ticked: change them all at once.
 export default function BulkBar({
@@ -31,6 +31,7 @@ export default function BulkBar({
   const [choice, setChoice] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [bulkUpdate, { isLoading }] = useBulkUpdateSermonsMutation();
+  const [deleteSermons, { isLoading: deleting }] = useDeleteSermonsMutation();
   const anyLive = sermons.some((s) => s.status !== "draft");
   const allDrafts = sermons.length > 0 && sermons.every((s) => s.status === "draft");
 
@@ -51,6 +52,21 @@ export default function BulkBar({
       setError(adminErrorMessage(failure));
     }
   };
+
+  // One request for all of them (DELETE /admin/sermons/bulk): if any is missing, none are deleted.
+  const remove = async () => {
+    setError(null);
+    try {
+      const { deleted } = await deleteSermons(ids).unwrap();
+      toast.success(`Deleted ${plural(deleted, "sermon")}`);
+      setOpen(null);
+      onDone();
+    } catch (failure) {
+      setError(adminErrorMessage(failure, "Couldn't delete them. Nothing was deleted; try again."));
+    }
+  };
+  const titles = sermons.slice(0, 5).map((sermon) => sermon.title);
+  const moreTitles = ids.length - titles.length;
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-brand-50 px-5 py-3.5">
@@ -73,6 +89,9 @@ export default function BulkBar({
             Unpublish
           </button>
         )}
+        <button type="button" className={dangerButton} onClick={() => show("delete")}>
+          Delete
+        </button>
         <button type="button" className={smallButton} onClick={onDone}>
           Clear
         </button>
@@ -159,6 +178,37 @@ export default function BulkBar({
         }
       >
         {error ? <FormError>{error}</FormError> : <span />}
+      </Dialog>
+
+      <Dialog
+        open={open === "delete"}
+        onOpenChange={(next) => !next && !deleting && setOpen(null)}
+        title={`Delete ${plural(ids.length, "sermon")}?`}
+        description="They're removed for good: from Browse, Search, listeners' saved lists and Home, with their audio. To hide them for now instead, unpublish them."
+        footer={
+          <>
+            <button type="button" className={secondaryButton} disabled={deleting} onClick={() => setOpen(null)}>
+              Cancel
+            </button>
+            <button type="button" className={dangerSolidButton} disabled={deleting} onClick={() => void remove()}>
+              {deleting ? "Deleting…" : `Delete ${plural(ids.length, "sermon")}`}
+            </button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3 pb-2">
+          {error && <FormError>{error}</FormError>}
+          {titles.length > 0 && (
+            <ul className="flex flex-col gap-1 text-sm text-foreground">
+              {titles.map((title, index) => (
+                <li key={index} className="truncate">
+                  {title}
+                </li>
+              ))}
+              {moreTitles > 0 && <li className="text-muted">and {moreTitles} more</li>}
+            </ul>
+          )}
+        </div>
       </Dialog>
     </div>
   );

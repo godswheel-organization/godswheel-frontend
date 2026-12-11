@@ -193,13 +193,13 @@ function SermonDetails({ sermon }: { sermon: AdminSermon }) {
   );
 }
 
-const reasonLabel = (reason: string) => REPORT_REASONS.find((r) => r.value === reason)?.label ?? reason;
+const reasonLabel = (reason: string | null) => REPORT_REASONS.find((r) => r.value === reason)?.label ?? "Report";
 
-// Open reports listeners sent about this sermon.
+// Reports listeners sent about this sermon that are still open (pending or under review).
 function SermonReports({ sermonId }: { sermonId: string }) {
-  const { data } = useGetReportsQuery("open");
-  const groups = (data?.groups ?? []).filter((group) => group.sermon?.id === sermonId);
-  const count = groups.reduce((sum, group) => sum + group.reports.length, 0);
+  const { data } = useGetReportsQuery({ sermonId, pageSize: 100 });
+  const open = (data?.items ?? []).filter((report) => report.status === "pending" || report.status === "under_review");
+  const count = open.length;
 
   return (
     <Card aria-labelledby="reports-title" className="flex flex-col gap-3 p-5">
@@ -208,30 +208,34 @@ function SermonReports({ sermonId }: { sermonId: string }) {
           Reports
         </h2>
         {count > 0 && (
-          <Link href={ADMIN_ROUTES.reports} className={cn(textLink, "text-sm")}>
+          <Link href={ADMIN_ROUTES.reportsWith({ sermon: sermonId })} className={cn(textLink, "text-sm")}>
             Open Reports
           </Link>
         )}
       </div>
       {!data ? (
         <p className="text-sm text-muted">Loading…</p>
-      ) : groups.length === 0 ? (
+      ) : count === 0 ? (
         <p className="text-sm text-muted">No open reports from listeners.</p>
       ) : (
         <>
           <p className="text-sm text-muted">{plural(count, "open report")}</p>
           <ul className="flex flex-col gap-2.5">
-            {groups.flatMap((group) =>
-              group.reports.map((report) => (
-                <li key={report.id} className="rounded-xl border-l-[3px] border-error-300 bg-gray-50 px-3.5 py-2.5">
+            {open.map((report) => (
+              <li key={report.id}>
+                <Link
+                  href={ADMIN_ROUTES.reportsWith({ sermon: sermonId, ...(report.status === "pending" ? {} : { status: report.status }), report: report.id })}
+                  className="block rounded-xl border-l-[3px] border-error-300 bg-gray-50 px-3.5 py-2.5 transition hover:bg-gray-100"
+                >
                   <p className="flex items-center gap-1.5 text-xs font-medium text-error-700">
                     <Flag className="size-3.5" aria-hidden />
-                    {reasonLabel(group.reason)} · {formatAgo(report.createdAt)}
+                    {reasonLabel(report.reason)} · {formatAgo(report.createdAt)}
+                    {report.status === "under_review" && " · under review"}
                   </p>
-                  {report.details && <p className="mt-1 text-sm text-foreground">&ldquo;{report.details}&rdquo;</p>}
-                </li>
-              ))
-            )}
+                  {report.details && <p className="mt-1 line-clamp-3 text-sm text-foreground">&ldquo;{report.details}&rdquo;</p>}
+                </Link>
+              </li>
+            ))}
           </ul>
         </>
       )}

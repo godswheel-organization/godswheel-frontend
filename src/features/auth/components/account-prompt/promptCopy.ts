@@ -1,7 +1,7 @@
-import { Bookmark, Library, NotebookPen, Share2, UserRound, type LucideIcon } from "lucide-react";
+import { Bookmark, Flag, Library, NotebookPen, Share2, UserRound, type LucideIcon } from "lucide-react";
 import type { AccountPromptReason } from "../../store/accountPromptSlice";
 
-export type PromptKind = AccountPromptReason | "library" | "account";
+export type PromptKind = AccountPromptReason | "library" | "account" | "report";
 
 // One message per feature a guest tried to use. Always reassures them they can keep listening.
 export const PROMPT_COPY: Record<PromptKind, { icon: LucideIcon; title: string; body: string }> = {
@@ -29,5 +29,10 @@ export const PROMPT_COPY: Record<PromptKind, { icon: LucideIcon; title: string; 
     icon: UserRound,
     title: "Sign in to manage your account",
     body: "Your saved sermons, listening history and privacy choices live in your account. You can keep listening without one.",
+  },
+  report: {
+    icon: Flag,
+    title: "Sign in to report this sermon",
+    body: "Reports come from your account, so the team can follow up with you. You can keep listening without one.",
   },
 };

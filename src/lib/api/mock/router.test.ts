@@ -163,19 +163,3 @@ describe("mock routing", () => {
     expect((await call("GET", "/nowhere")).status).toBe(404);
   });
 });
-
-describe("mock reports", () => {
-  it("takes a report from a guest, about a sermon or in general", async () => {
-    const aboutSermon = await call("POST", "/reports", { body: { sermonId: "arise-and-shine", reason: "rights_concern", details: "", email: "" } });
-    expect(aboutSermon.status).toBe(201);
-    expect((await call("POST", "/reports", { body: { reason: "other", details: "The app is great", email: "a@b.co" } })).status).toBe(201);
-    expect(await store.get<unknown[]>("reports")).toHaveLength(2);
-  });
-
-  it("rejects incomplete or invalid reports", async () => {
-    expect((await call("POST", "/reports", { body: { reason: "spam" } })).status).toBe(400);
-    expect((await call("POST", "/reports", { body: { reason: "other", details: "  " } })).status).toBe(400);
-    expect((await call("POST", "/reports", { body: { reason: "other", details: "x", email: "nope" } })).status).toBe(400);
-    expect((await call("POST", "/reports", { body: { reason: "other", details: "x", sermonId: "missing" } })).status).toBe(404);
-  });
-});

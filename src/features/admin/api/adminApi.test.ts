@@ -28,6 +28,16 @@ const page = <T,>(data: T[], hasNextPage = false) => ({
   data,
   meta: { page: 1, limit: 100, totalEntries: data.length, totalPages: 1, hasNextPage, hasPrevPage: false },
 });
+// A report as GET /admin/sermon-reports answers it (the API camelizes its keys).
+const apiReport = {
+  id: "r-1",
+  description: "Wrong information: The passage is Romans 8, not 9.",
+  status: "pending",
+  insertedAt: "2026-12-10T09:00:00Z",
+  updatedAt: "2026-12-10T09:00:00Z",
+  sermon: { id: "x-1", title: "Hope", slug: "hope" },
+  user: { id: "u-1", fullName: "Grace Listener", email: "grace@example.com" },
+};
 const apiAdmin = { id: "a-1", email: "admin@example.com", full_name: "Ada Admin", is_admin: true, email_verified: true };
 
 const newStore = () =>
@@ -67,6 +77,11 @@ describe("adminApi against the live API", () => {
     expect(isAdminLiveEndpoint({ url: "/admin/sermons/bulk", method: "DELETE" })).toBe(true);
     expect(isAdminLiveEndpoint("/admin/dashboard/overview")).toBe(true);
     expect(isAdminLiveEndpoint("/admin/dashboard/listening-activity?period=this_week")).toBe(true);
+    expect(isAdminLiveEndpoint("/admin/sermon-reports?status=pending")).toBe(true);
+    expect(isAdminLiveEndpoint("/admin/sermon-reports/r-1")).toBe(true);
+    expect(isAdminLiveEndpoint({ url: "/admin/sermon-reports/r-1", method: "PATCH" })).toBe(true);
+    expect(isAdminLiveEndpoint({ url: "/admin/sermon-reports/r-1", method: "DELETE" })).toBe(true);
+    expect(isAdminLiveEndpoint("/admin/reports")).toBe(false);
   });
 
   it("signs in with the API's snake_case admin and saves the session", async () => {
@@ -466,6 +481,33 @@ describe("adminApi against the live API", () => {
       expect(sent).toEqual({ sermon_ids: ["x-1"] });
     });
 
+    it("deletes ticked sermons in one request, once each, and says how many went", async () => {
+      let sent: unknown;
+      vi.stubGlobal(
+        "fetch",
+        serve({
+          "DELETE /admin/sermons/bulk": async (request) => {
+            sent = await request.json();
+            return json(200, { success: true, data: { deletedCount: 2, deletedIds: ["x-1", "x-2"] } });
+          },
+        })
+      );
+      const result = await newStore().dispatch(adminApi.endpoints.deleteSermons.initiate(["x-1", "x-2", "x-1"])).unwrap();
+      expect(sent).toEqual({ sermon_ids: ["x-1", "x-2"] });
+      expect(result).toEqual({ deleted: 2 });
+    });
+
+    it("passes on the API's refusal when a ticked sermon is missing (none are deleted)", async () => {
+      vi.stubGlobal(
+        "fetch",
+        serve({
+          "DELETE /admin/sermons/bulk": () =>
+            json(404, { success: false, error: { code: "sermon_not_found", message: "One or more sermons were not found. No sermons were deleted.", details: null } }),
+        })
+      );
+      await expect(newStore().dispatch(adminApi.endpoints.deleteSermons.initiate(["x-1", "gone"])).unwrap()).rejects.toMatchObject({ status: 404 });
+    });
+
     it("sets a main category for each ticked sermon, keeping its others", async () => {
       let sent: unknown;
       vi.stubGlobal(
@@ -499,7 +541,7 @@ describe("adminApi against the live API", () => {
       "GET /sermons?page=1&limit=100": () => json(200, page([published])),
       "GET /speakers?page=1&limit=100": () => json(200, page([{ id: "s-1", name: "R.C. Sproul" }])),
       "GET /categories?page=1&limit=100": () => json(200, page([{ id: "c-1", name: "Faith", slug: "faith" }])),
-      "GET /admin/overview": () => json(404, { success: false, error: { code: "not_found", message: "Not found", details: null } }),
+      "GET /admin/sermon-reports?status=pending&page_size=1": () => json(200, { success: true, data: [], meta: { page: 1, pageSize: 1, totalEntries: 0, totalPages: 0 } }),
     };
 
     it("takes the counts, plays and new listeners from the API's dashboard overview", async () => {
@@ -516,6 +558,23 @@ describe("adminApi against the live API", () => {
       expect(overview.recentlyPublished.map((sermon) => sermon.id)).toEqual(["x-9"]);
     });
 
+    it("counts the pending reports, with when the oldest was sent", async () => {
+      const report = (id: string, insertedAt: string) => ({ ...apiReport, id, insertedAt });
+      vi.stubGlobal(
+        "fetch",
+        serve({
+          ...catalogue,
+          "GET /admin/dashboard/overview": () => json(200, { success: true, data: {} }),
+          "GET /admin/sermon-reports?status=pending&page_size=1": () =>
+            json(200, { success: true, data: [report("r-new", "2026-12-10T09:00:00Z")], meta: { page: 1, pageSize: 1, totalEntries: 3, totalPages: 3 } }),
+          "GET /admin/sermon-reports?status=pending&page_size=1&page=3": () =>
+            json(200, { success: true, data: [report("r-old", "2026-12-01T08:00:00Z")], meta: { page: 3, pageSize: 1, totalEntries: 3, totalPages: 3 } }),
+        })
+      );
+      const overview = await newStore().dispatch(adminApi.endpoints.getOverview.initiate()).unwrap();
+      expect(overview.attention.pendingReports).toEqual({ count: 3, oldestAt: "2026-12-01T08:00:00Z" });
+    });
+
     it("still shows the dashboard when the stats fail, with the counts worked out from the catalogue", async () => {
       vi.stubGlobal(
         "fetch",
@@ -523,6 +582,7 @@ describe("adminApi against the live API", () => {
       );
       const overview = await newStore().dispatch(adminApi.endpoints.getOverview.initiate()).unwrap();
       expect(overview).toMatchObject({ publishedCount: 1, categoryCount: 1, playsThisWeek: null, newListenersThisWeek: null });
+      expect(overview.attention.pendingReports).toEqual({ count: 0, oldestAt: null });
     });
 
     it("reads the listening activity for the period asked, completion as a percentage", async () => {
@@ -554,6 +614,118 @@ describe("adminApi against the live API", () => {
           { date: "2026-12-09", plays: 20, minutesListened: 300, completionRate: 55 },
         ],
       });
+    });
+  });
+
+  describe("reports", () => {
+    const pageMeta = (totalEntries: number) => ({ page: 1, pageSize: 20, totalEntries, totalPages: Math.ceil(totalEntries / 20) });
+
+    it("lists reports for a status, reading the reason the listener app puts first", async () => {
+      vi.stubGlobal(
+        "fetch",
+        serve({
+          "GET /admin/sermon-reports?status=pending&page=2&page_size=20": () =>
+            json(200, {
+              success: true,
+              data: [apiReport, { ...apiReport, id: "r-2", description: "The audio is too quiet.", user: null }],
+              meta: { page: 2, pageSize: 20, totalEntries: 22, totalPages: 2 },
+            }),
+        })
+      );
+      const list = await newStore().dispatch(adminApi.endpoints.getReports.initiate({ status: "pending", page: 2 })).unwrap();
+      expect(list).toMatchObject({ page: 2, pageSize: 20, total: 22, totalPages: 2 });
+      expect(list.items[0]).toEqual({
+        id: "r-1",
+        status: "pending",
+        reason: "wrong_information",
+        details: "The passage is Romans 8, not 9.",
+        createdAt: "2026-12-10T09:00:00Z",
+        updatedAt: "2026-12-10T09:00:00Z",
+        sermon: { id: "x-1", title: "Hope", slug: "hope" },
+        reporter: { id: "u-1", name: "Grace Listener", email: "grace@example.com" },
+      });
+      // A description that doesn't lead with a reason is all details.
+      expect(list.items[1]).toMatchObject({ reason: null, details: "The audio is too quiet.", reporter: null });
+    });
+
+    it("narrows the list to one sermon", async () => {
+      vi.stubGlobal(
+        "fetch",
+        serve({ "GET /admin/sermon-reports?sermon_id=x-1&page=1&page_size=100": () => json(200, { success: true, data: [apiReport], meta: pageMeta(1) }) })
+      );
+      const list = await newStore().dispatch(adminApi.endpoints.getReports.initiate({ sermonId: "x-1", pageSize: 100 })).unwrap();
+      expect(list.items.map((report) => report.id)).toEqual(["r-1"]);
+    });
+
+    it("counts the reports in each status", async () => {
+      const totals = { pending: 3, under_review: 1, resolved: 7, dismissed: 0 };
+      vi.stubGlobal(
+        "fetch",
+        serve(
+          Object.fromEntries(
+            Object.entries(totals).map(([status, total]) => [
+              `GET /admin/sermon-reports?status=${status}&page_size=1`,
+              () => json(200, { success: true, data: [], meta: { page: 1, pageSize: 1, totalEntries: total, totalPages: total } }),
+            ])
+          )
+        )
+      );
+      expect(await newStore().dispatch(adminApi.endpoints.getReportCounts.initiate()).unwrap()).toEqual(totals);
+    });
+
+    it("reads one report, and changes its status with the API's field name", async () => {
+      let sent: unknown;
+      let stored = apiReport;
+      vi.stubGlobal(
+        "fetch",
+        serve({
+          "GET /admin/sermon-reports/r-1": () => json(200, { success: true, data: stored }),
+          "PATCH /admin/sermon-reports/r-1": async (request) => {
+            sent = await request.json();
+            stored = { ...apiReport, status: "under_review", updatedAt: "2026-12-11T10:00:00Z" };
+            return json(200, { success: true, data: stored });
+          },
+        })
+      );
+      const store = newStore();
+      expect(await store.dispatch(adminApi.endpoints.getReport.initiate("r-1")).unwrap()).toMatchObject({ id: "r-1", status: "pending" });
+      const updated = await store.dispatch(adminApi.endpoints.setReportStatus.initiate({ id: "r-1", status: "under_review" })).unwrap();
+      expect(sent).toEqual({ status: "under_review" });
+      expect(updated).toMatchObject({ status: "under_review", updatedAt: "2026-12-11T10:00:00Z" });
+      // The open report shows its new status.
+      await vi.waitFor(() => expect(adminApi.endpoints.getReport.select("r-1")(store.getState()).data?.status).toBe("under_review"));
+    });
+
+    it("deletes a report, and refreshes the lists without asking for the deleted report again", async () => {
+      const asked: string[] = [];
+      let listed = [apiReport];
+      vi.stubGlobal(
+        "fetch",
+        serve({
+          "GET /admin/sermon-reports?status=pending&page=1&page_size=20": () => {
+            asked.push("list");
+            return json(200, { success: true, data: listed, meta: pageMeta(listed.length) });
+          },
+          "GET /admin/sermon-reports/r-1": () => {
+            asked.push("one");
+            return json(200, { success: true, data: apiReport });
+          },
+          "DELETE /admin/sermon-reports/r-1": () => {
+            asked.push("delete");
+            listed = [];
+            return json(200, { success: true, data: { message: "Report deleted successfully." } });
+          },
+        })
+      );
+      const store = newStore();
+      store.dispatch(adminApi.endpoints.getReports.initiate({ status: "pending" }));
+      store.dispatch(adminApi.endpoints.getReport.initiate("r-1"));
+      await vi.waitFor(() => expect(asked).toEqual(expect.arrayContaining(["list", "one"])));
+      asked.length = 0;
+
+      await store.dispatch(adminApi.endpoints.deleteReport.initiate("r-1")).unwrap();
+      await vi.waitFor(() => expect(adminApi.endpoints.getReports.select({ status: "pending" })(store.getState()).data?.items).toEqual([]));
+      expect(asked).toEqual(["delete", "list"]);
     });
   });
 });

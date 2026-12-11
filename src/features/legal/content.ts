@@ -1,4 +1,4 @@
-import { ROUTES } from "@/lib/routes";
+import { supportMailto } from "@/lib/contact";
 
 // TODO(legal): DRAFT wording written to describe what the app actually does today. It must be reviewed and
 // approved by the GodsWheel team's legal adviser before launch; then set `status` to "final" (hides the draft notice)
@@ -19,7 +19,7 @@ export interface LegalDocument {
   sections: LegalSection[];
 }
 
-const CONTACT_LINK = { label: "Contact us", href: ROUTES.report };
+const CONTACT_LINK = { label: "Contact us", href: supportMailto("Privacy notice and Terms") };
 
 export const PRIVACY_NOTICE: LegalDocument = {
   title: "Privacy notice",
@@ -31,7 +31,7 @@ export const PRIVACY_NOTICE: LegalDocument = {
       paragraphs: [
         "When you create an account: your first and last name, your email address and your password, which we only ever store in a protected (hashed) form.",
         "As you use GodsWheel: the sermons you save, what you have listened to and how far you got, the notes you write, and your settings.",
-        "If you report an issue: what you tell us, and your email address if you choose to give it.",
+        "If you report a sermon: what you tell us about it, sent from your account. If you email us: your message and your email address.",
         "On your device: a cookie that keeps you signed in, one that remembers how you like the sidebar, and encrypted copies of unsaved work so it isn't lost offline. Usage analytics are collected only if you turn them on.",
       ],
     },

@@ -83,6 +83,9 @@ export const LIVE_ENDPOINTS = [
   "PATCH /sermons/:id/note",
   "GET /sermons/:id/progress",
   "PUT /sermons/:id/progress",
+  "POST /sermons/:id/reports",
+  // Sent with fetch (keepalive), not through here; listed so the list stays complete.
+  "POST /sermons/:id/playback-sessions",
 ];
 
 const LIVE_ENDPOINT_PATTERNS = LIVE_ENDPOINTS.map(

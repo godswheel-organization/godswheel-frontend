@@ -5,7 +5,6 @@ import type {
   Curation,
   HistoryEntry,
   MissingInfo,
-  ReportStatus,
 } from "@/features/admin/types";
 import type { ApiPage, ApiSermon, ApiSermonSummary } from "@/features/sermons/lib/apiSermon";
 import { libraryVersion } from "@/features/admin/lib/libraryVersion";
@@ -13,7 +12,6 @@ import { API_BASE_URL } from "../../../auth/apiBase";
 import { field, text, type MockContext } from "../../http";
 import { records, type StoredUser } from "../../records";
 import type { MockStore } from "../../store";
-import { REPORTS_KEY } from "../reports";
 
 // The admin mock's data: one record in the mock store, made on first use from the live API's catalogue (so the
 // admin side starts with the real sermons, categories and speakers) and changed only by the admin endpoints.
@@ -49,8 +47,6 @@ export interface AdminState {
   curation: Curation;
   // Newest first.
   history: HistoryEntry[];
-  // Reports are kept where the listener app's mock puts them (REPORTS_KEY); only their status lives here.
-  reportStatus: Record<string, ReportStatus>;
   listeners: Record<string, ListenerMeta>;
 }
 
@@ -207,7 +203,7 @@ export async function loadLiveCatalogue(): Promise<Catalogue> {
   };
 }
 
-// ---- Example listeners and reports (mock only) ----
+// ---- Example listeners (mock only) ----
 
 const daysAgo = (now: Date, days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
 
@@ -225,19 +221,6 @@ function exampleListeners(now: Date): { user: StoredUser; meta: ListenerMeta }[]
   ];
 }
 
-// About real catalogue sermons, by title; one whose sermon isn't there is left out.
-function exampleReports(sermons: StoredSermon[], now: Date) {
-  const byTitle = (title: string) => sermons.find((s) => s.title === title);
-  const report = (id: string, sermon: StoredSermon | undefined, reason: string, details: string, hoursAgo: number) =>
-    sermon && { id, sermonId: sermon.id, reason, details, email: null, userId: null, createdAt: daysAgo(now, hoursAgo / 24) };
-  return [
-    report("report_example_1", byTitle("Hope"), "other", "It stops at about 12 minutes and won't continue.", 50),
-    report("report_example_2", byTitle("Hope"), "other", "Audio cuts out partway through.", 30),
-    report("report_example_3", byTitle("A Jewish Look at Jesus"), "wrong_information", "The description doesn't match what the sermon is about.", 20),
-    report("report_example_4", byTitle("Private Piety"), "other", "Very quiet even at full volume.", 3),
-  ].filter(Boolean);
-}
-
 // ---- The stored state ----
 
 export async function seedAdminState(store: MockStore, catalogue: Catalogue, now = new Date()): Promise<AdminState> {
@@ -246,7 +229,6 @@ export async function seedAdminState(store: MockStore, catalogue: Catalogue, now
     ...structuredClone(catalogue),
     curation: { lead: { mode: "newest", sermonId: null, until: null }, picks: [], verses: [] },
     history: [],
-    reportStatus: {},
     listeners: {},
   };
 
@@ -255,10 +237,6 @@ export async function seedAdminState(store: MockStore, catalogue: Catalogue, now
   const examples = exampleListeners(now).filter(({ user }) => !users.some((existing) => existing.id === user.id));
   await db.users.save([...users, ...examples.map(({ user }) => user)]);
   for (const { user, meta } of examples) state.listeners[user.id] = meta;
-
-  const reports = (await store.get<{ id: string }[]>(REPORTS_KEY)) ?? [];
-  const newReports = exampleReports(catalogue.sermons, now).filter((r) => !reports.some((existing) => existing.id === r!.id));
-  await store.set(REPORTS_KEY, [...reports, ...newReports]);
 
   await store.set(STATE_KEY, state);
   return state;
