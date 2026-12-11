@@ -18,7 +18,8 @@ export default function Reveal({ children, delayMs = 0, className }: RevealProps
 
   useEffect(() => {
     const element = ref.current;
-    if (!element || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // No matchMedia (some test environments): treat as reduced motion, and leave everything shown.
+    if (!element || !window.matchMedia || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     if (element.getBoundingClientRect().top < window.innerHeight) return;
 
     // Set on the element directly (React doesn't manage this attribute), so there's no extra render.

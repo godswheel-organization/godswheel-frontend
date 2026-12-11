@@ -69,6 +69,7 @@ export const LIVE_ENDPOINTS = [
   "POST /auth/reset-password",
   "PUT /auth/change-password",
   "GET /auth/me",
+  "GET /home",
   "POST /auth/logout",
   "POST /auth/logout-all",
   "GET /categories",

@@ -2,7 +2,7 @@
 
 import { useState, type KeyboardEvent } from "react";
 import Link from "next/link";
-import { AlignLeft, Flag, Plus, Tag, type LucideIcon } from "lucide-react";
+import { AlignLeft, Check, CircleCheck, Flag, Plus, Tag, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { Skeleton } from "@/shared/ui/skeleton/Skeleton";
 import { useGetAdminSpeakersQuery, useGetListeningActivityQuery, useGetOverviewQuery } from "../../api/adminApi";
@@ -127,6 +127,10 @@ interface AttentionItem {
   href: string;
 }
 
+// What Needs attention looks for, listed (each ticked) when there's nothing to do. Placeholder descriptions aren't
+// here: nothing detects them yet (the overview's count is always 0), so ticking them would claim a check never made.
+const ATTENTION_CHECKS = ["Every sermon has a category", "No listener reports waiting"];
+
 function NeedsAttention({ overview, loading }: { overview?: AdminOverview; loading: boolean }) {
   const items: AttentionItem[] = [];
   if (overview) {
@@ -172,7 +176,18 @@ function NeedsAttention({ overview, loading }: { overview?: AdminOverview; loadi
 
   return (
     <Card aria-labelledby="attention-title">
-      <CardHeader title="Needs attention" titleId="attention-title" aside={overview && <span className="text-[0.8125rem] text-muted">{plural(items.length, "item")}</span>} />
+      <CardHeader
+        title="Needs attention"
+        titleId="attention-title"
+        aside={
+          overview &&
+          (items.length > 0 ? (
+            <span className="text-[0.8125rem] text-muted">{plural(items.length, "item")}</span>
+          ) : (
+            <span className="text-[0.8125rem] font-medium text-success-700">All clear</span>
+          ))
+        }
+      />
       {loading ? (
         <div className="flex flex-col gap-3 p-6" aria-hidden>
           {[0, 1, 2].map((row) => (
@@ -180,7 +195,23 @@ function NeedsAttention({ overview, loading }: { overview?: AdminOverview; loadi
           ))}
         </div>
       ) : items.length === 0 ? (
-        <p className="px-6 py-10 text-center text-sm text-muted">Nothing needs attention. Every sermon has a category and a description.</p>
+        <div className="flex flex-col items-center gap-5 px-6 py-10 text-center">
+          <span className="flex size-12 items-center justify-center rounded-full bg-success-50 text-success-600">
+            <CircleCheck className="size-6" strokeWidth={1.75} aria-hidden />
+          </span>
+          <div className="flex flex-col gap-1">
+            <p className="font-semibold text-foreground">You&rsquo;re all caught up</p>
+            <p className="text-sm text-muted">Nothing in the catalogue needs fixing right now.</p>
+          </div>
+          <ul aria-label="Checked" className="flex w-full max-w-xs flex-col gap-2.5 rounded-xl border border-border bg-gray-25 p-4 text-left text-sm text-gray-700">
+            {ATTENTION_CHECKS.map((check) => (
+              <li key={check} className="flex items-center gap-2.5">
+                <Check className="size-4 shrink-0 text-success-600" strokeWidth={2.25} aria-hidden />
+                {check}
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : (
         <ul>
           {items.map(({ key, icon: Icon, tone, title, body, action, href }) => (

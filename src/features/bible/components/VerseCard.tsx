@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { useGetVerseOfDayQuery } from "@/features/sermons/api/sermonsApi";
 import { ROUTES } from "@/lib/routes";
 import { cn } from "@/lib/utils/cn";
 import type { DailyVerse } from "../lib/dailyVerses";
@@ -35,10 +36,24 @@ function useLocalDay(): number | null {
   );
 }
 
-// The sidebar's verse of the day, written out letter by letter.
+type ShownVerse = DailyVerse & { translation: string };
+
+// Asks again now and then: admins may publish a verse during the day, and the API's day (UTC) may turn over
+// before the listener's does.
+const RECHECK_MS = 30 * 60 * 1000;
+
+// The sidebar's verse of the day, written out letter by letter: the one admins planned for today, or else the
+// app's own rotation.
 export default function VerseCard() {
   const day = useLocalDay();
-  const verse = day === null ? null : verseOfTheDay(day);
+  const { currentData: planned, isError } = useGetVerseOfDayQuery(day ?? 0, {
+    skip: day === null,
+    pollingInterval: RECHECK_MS,
+    skipPollingIfUnfocused: true,
+  });
+  // The placeholder until the API answers, rather than a rotation verse that's then swapped out.
+  const settled = planned !== undefined || isError;
+  const verse: ShownVerse | null = day === null || !settled ? null : (planned ?? { ...verseOfTheDay(day), translation: "KJV" });
 
   return (
     <figure className="rounded-2xl bg-linear-to-br from-brand-500 to-brand-400 p-5 text-on-brand max-md:p-4 shadow-[0_12px_32px_-12px_var(--color-brand-500)]">
@@ -83,8 +98,8 @@ function pauseAfter(character: string | undefined) {
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 // Writes the verse out, holds it, erases it and writes it again, for as long as it's on screen.
-function WrittenVerse({ verse }: { verse: DailyVerse }) {
-  const { text, reference } = verse;
+function WrittenVerse({ verse }: { verse: ShownVerse }) {
+  const { text, reference, translation } = verse;
   const parsed = parseReference(reference);
   const chapterHref = parsed ? readerHref("kjv", parsed) : ROUTES.bible;
   // Reduced motion: the whole verse, still. It never loops.
@@ -135,7 +150,7 @@ function WrittenVerse({ verse }: { verse: DailyVerse }) {
       >
         {/* Opens the verse in its chapter, in the in-app Bible. */}
         <Link href={chapterHref} className="underline-offset-4 hover:underline">
-          {reference} (KJV)
+          {reference} ({translation})
         </Link>
       </figcaption>
     </>

@@ -161,12 +161,6 @@ describe("admin sermons", () => {
     expect((await list("?status=draft")).data.map((s) => s.id)).toEqual(["s1"]);
   });
 
-  it("deletes a sermon and takes it off Home", async () => {
-    await call("PUT", "/admin/curation", { body: { lead: { mode: "pick", sermonId: "s3", until: null }, picks: ["s3", "s1"], verses: [] } });
-    expect((await call("DELETE", "/admin/sermons/s3")).status).toBe(204);
-    expect((await call("GET", "/admin/curation")).data).toEqual({ data: { lead: { mode: "newest", sermonId: null, until: null }, picks: ["s1"], verses: [] } });
-  });
-
   it("records each change in History, newest first", async () => {
     await call("PATCH", "/admin/sermons/s2", { body: input({ title: "Hope Renewed", status: "published" }) });
     await call("POST", "/admin/sermons/bulk", { body: { action: "unpublish", ids: ["s2"] } });
@@ -208,35 +202,3 @@ describe("admin categories and speakers", () => {
   });
 });
 
-describe("admin curation", () => {
-  beforeEach(signIn);
-
-  it("keeps published sermons and real verses only", async () => {
-    await call("POST", "/admin/sermons/bulk", { body: { action: "unpublish", ids: ["s4"] } });
-    const save = (body: unknown) => call("PUT", "/admin/curation", { body });
-    expect((await save({ lead: { mode: "pick", sermonId: "s4" }, picks: [], verses: [] })).status).toBe(422);
-    expect((await save({ lead: { mode: "newest" }, picks: [], verses: [{ date: "2026-12-08", reference: "Hezekiah 3:1" }] })).status).toBe(422);
-
-    const saved = await save({
-      lead: { mode: "pick", sermonId: "s1", until: "2026-12-31" },
-      picks: ["s3", "s2", "s3"],
-      verses: [
-        { date: "2026-12-09", reference: "John 3:16" },
-        { date: "2026-12-08", reference: "Psalm 23:1" },
-      ],
-    });
-    expect(saved).toMatchObject({
-      status: 200,
-      data: {
-        data: {
-          lead: { mode: "pick", sermonId: "s1", until: "2026-12-31" },
-          picks: ["s3", "s2"],
-          verses: [
-            { date: "2026-12-08", reference: "Psalm 23:1" },
-            { date: "2026-12-09", reference: "John 3:16" },
-          ],
-        },
-      },
-    });
-  });
-});

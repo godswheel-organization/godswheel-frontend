@@ -8,6 +8,7 @@ import HowItWorks from "@/features/landing/components/HowItWorks";
 import MissionStatement from "@/features/landing/components/MissionStatement";
 import TopicGrid from "@/features/landing/components/TopicGrid";
 import { LANDING_NAV } from "@/features/landing/content";
+import { getHome } from "@/features/home/server/getHome";
 import { getLatestSermons } from "@/features/sermons/server/getSermon";
 import SiteFooter from "@/shared/layouts/SiteFooter";
 import SiteHeader from "@/shared/layouts/SiteHeader";
@@ -50,8 +51,9 @@ const SITE_JSON_LD = [
 ];
 
 export default async function Home() {
-  // The newest sermons: the first shows in the hero's player, all four in the Latest section.
-  const [latest, cookieStore] = await Promise.all([getLatestSermons(4), cookies()]);
+  // The hero's player has Home's lead sermon (the newest, unless admins chose another); the Latest section the four
+  // newest.
+  const [latest, home, cookieStore] = await Promise.all([getLatestSermons(4), getHome(), cookies()]);
   // Signed in on this browser (the hint cookie; the session itself is in localStorage): the header, hero and
   // closing section are drawn signed in from the first paint.
   const signedIn = cookieStore.has(env.NEXT_PUBLIC_SESSION_COOKIE_NAME);
@@ -63,7 +65,7 @@ export default async function Home() {
       <InstallGuideOnArrival />
       <SiteHeader nav={LANDING_NAV} actions={<SiteHeaderActions signedInHint={signedIn} />} />
       <main className="flex-1">
-        <Hero featuredSermon={latest[0]} signedIn={signedIn} />
+        <Hero featuredSermon={home.lead ?? latest[0]} signedIn={signedIn} />
         <TopicGrid />
         {latest.length > 0 && <FeaturedSermons sermons={latest} />}
         <HowItWorks />

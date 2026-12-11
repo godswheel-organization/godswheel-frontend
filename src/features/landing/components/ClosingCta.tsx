@@ -4,6 +4,7 @@ import { useSession } from "@/features/auth/hooks/useSession";
 import { ROUTES } from "@/lib/routes";
 import Button from "@/shared/ui/button/Button";
 import Container from "@/shared/ui/container/Container";
+import Reveal from "@/shared/ui/reveal/Reveal";
 import { CLOSING_COPY } from "../content";
 
 // The large buttons, a little shorter and smaller on phones.
@@ -27,23 +28,26 @@ export default function ClosingCta({ signedInHint = false }: ClosingCtaProps) {
   return (
     <section aria-labelledby="closing-title" className="py-14 sm:py-20">
       <Container>
-        <div className="relative overflow-hidden rounded-3xl border border-border bg-surface px-6 py-14 text-center sm:px-12 sm:py-20">
-          <div aria-hidden className="bg-brand-glow absolute inset-0" />
-          <div className="relative mx-auto max-w-xl">
-            <h2 id="closing-title" className="font-serif text-[1.625rem] leading-tight text-foreground sm:text-5xl">
-              {CLOSING_COPY.title}
-            </h2>
-            <p className="mt-4 text-base text-muted sm:text-lg">{copy.description}</p>
-            <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-              <Button href={primaryHref} size="lg" className={PHONE_SIZE}>
-                {copy.primaryCta}
-              </Button>
-              <Button href={secondaryHref} size="lg" variant="outline" className={PHONE_SIZE}>
-                {copy.secondaryCta}
-              </Button>
+        <Reveal>
+          <div className="relative overflow-hidden rounded-3xl border border-border bg-surface px-6 py-14 text-center sm:px-12 sm:py-20">
+            {/* The glow drifts slowly side to side (wider than the card, so its edges never show). */}
+            <div aria-hidden className="bg-brand-glow absolute inset-y-0 -inset-x-[12%] motion-safe:animate-drift" />
+            <div className="relative mx-auto max-w-xl">
+              <h2 id="closing-title" className="font-serif text-[1.625rem] leading-tight text-foreground sm:text-5xl">
+                {CLOSING_COPY.title}
+              </h2>
+              <p className="mt-4 text-base text-muted sm:text-lg">{copy.description}</p>
+              <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+                <Button href={primaryHref} size="lg" className={PHONE_SIZE}>
+                  {copy.primaryCta}
+                </Button>
+                <Button href={secondaryHref} size="lg" variant="outline" className={PHONE_SIZE}>
+                  {copy.secondaryCta}
+                </Button>
+              </div>
             </div>
           </div>
-        </div>
+        </Reveal>
       </Container>
     </section>
   );

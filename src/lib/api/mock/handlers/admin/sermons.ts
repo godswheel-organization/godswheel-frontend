@@ -290,9 +290,6 @@ export const adminSermonRoutes: MockRoute[] = [
       const sermon = state.sermons.find((s) => s.id === params.id);
       if (!sermon) return fail(404, "not_found");
       state.sermons = state.sermons.filter((s) => s.id !== sermon.id);
-      // Nothing on Home may point at it any more.
-      state.curation.picks = state.curation.picks.filter((id) => id !== sermon.id);
-      if (state.curation.lead.sermonId === sermon.id) state.curation.lead = { mode: "newest", sermonId: null, until: null };
       logAction(state, context, adminName, "Deleted sermon", sermon.title);
       await saveAdminState(context.store, state);
       return noContent();

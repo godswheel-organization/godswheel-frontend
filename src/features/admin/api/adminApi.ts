@@ -22,6 +22,7 @@ import type {
   BulkSermonAction,
   CategoryInput,
   Curation,
+  CurationState,
   HistoryEntry,
   ListeningActivity,
   ListeningPeriod,
@@ -92,8 +93,11 @@ export const ADMIN_LIVE_ENDPOINTS = [
   "POST /admin/users/:id/resend-verification",
   "POST /admin/users/:id/logout-all",
   "POST /admin/users/:id/deactivate",
-  // TODO(backend): being added; the path assumes it matches deactivate's.
   "POST /admin/users/:id/reactivate",
+  "GET /admin/home-curation",
+  "PUT /admin/home-curation/draft",
+  "POST /admin/home-curation/publish",
+  "POST /admin/home-curation/discard",
 ];
 
 const ADMIN_LIVE_PATTERNS = ADMIN_LIVE_ENDPOINTS.map(
@@ -516,6 +520,90 @@ const LISTENER_ACTION_PATH: Record<ListenerAction, string> = {
   sign_out_everywhere: "logout-all",
   deactivate: "deactivate",
   reactivate: "reactivate",
+};
+
+// ---- Home and curation (GET/PUT /admin/home-curation) ----
+
+interface ApiCuratedSermon {
+  id: string;
+  title?: string | null;
+  durationSeconds?: number | null;
+  duration_seconds?: number | null;
+  thumbnailUrl?: string | null;
+  thumbnail_url?: string | null;
+  speaker?: { name?: string | null } | null;
+}
+
+interface ApiCurationConfig {
+  leadSermon?: { mode?: string; sermonId?: string | null; sermon_id?: string | null; showUntil?: string | null; show_until?: string | null; sermon?: ApiCuratedSermon | null };
+  lead_sermon?: ApiCurationConfig["leadSermon"];
+  listeningPicks?: { sermonId?: string; sermon_id?: string; sermon?: ApiCuratedSermon | null }[];
+  listening_picks?: ApiCurationConfig["listeningPicks"];
+  verses?: { date: string; reference: string; translation?: string | null; text?: string | null }[];
+}
+
+export interface ApiCurationState {
+  draft: ApiCurationConfig;
+  published: ApiCurationConfig;
+  hasUnpublishedChanges?: boolean;
+  has_unpublished_changes?: boolean;
+  publishedAt?: string | null;
+  published_at?: string | null;
+  lockVersion?: number;
+  lock_version?: number;
+}
+
+function toCurationConfig(api: ApiCurationConfig, sermons: CurationState["sermons"]): Curation {
+  const lead = api.leadSermon ?? api.lead_sermon ?? {};
+  const remember = (sermon: ApiCuratedSermon | null | undefined) => {
+    if (!sermon?.id) return;
+    sermons[sermon.id] = {
+      id: sermon.id,
+      title: sermon.title ?? "Untitled sermon",
+      speakerName: sermon.speaker?.name ?? null,
+      durationSeconds: sermon.durationSeconds ?? sermon.duration_seconds ?? null,
+      thumbnailUrl: sermon.thumbnailUrl ?? sermon.thumbnail_url ?? null,
+    };
+  };
+  remember(lead.sermon);
+  const picks = (api.listeningPicks ?? api.listening_picks ?? []).map((pick) => {
+    remember(pick.sermon);
+    return pick.sermonId ?? pick.sermon_id ?? "";
+  });
+  const mode = lead.mode === "pick_one" ? "pick" : "newest";
+  return {
+    lead: { mode, sermonId: mode === "pick" ? (lead.sermonId ?? lead.sermon_id ?? null) : null, until: mode === "pick" ? (lead.showUntil ?? lead.show_until ?? null) : null },
+    picks: picks.filter(Boolean),
+    verses: (api.verses ?? []).map(({ date, reference, translation, text }) => ({ date, reference, translation: translation ?? "KJV", text: text ?? "" })),
+  };
+}
+
+export function toCurationState(api: ApiCurationState): CurationState {
+  const sermons: CurationState["sermons"] = {};
+  return {
+    published: toCurationConfig(api.published, sermons),
+    // Second, so the draft's description of a sermon wins.
+    draft: toCurationConfig(api.draft, sermons),
+    hasUnpublishedChanges: api.hasUnpublishedChanges ?? api.has_unpublished_changes ?? false,
+    publishedAt: api.publishedAt ?? api.published_at ?? null,
+    lockVersion: api.lockVersion ?? api.lock_version ?? 1,
+    sermons,
+  };
+}
+
+// The draft as PUT /admin/home-curation/draft takes it. The API numbers the picks itself.
+export function apiCurationConfig(curation: Curation) {
+  const pick = curation.lead.mode === "pick";
+  return {
+    lead_sermon: { mode: pick ? "pick_one" : "newest", sermon_id: pick ? curation.lead.sermonId : null, show_until: pick ? curation.lead.until : null },
+    listening_picks: curation.picks.map((sermon_id) => ({ sermon_id })),
+    verses: curation.verses.map(({ date, reference, translation, text }) => ({ date, reference, translation, text })),
+  };
+}
+
+const lockVersionOf = (result: { data?: unknown }) => {
+  const data = (result.data as { data?: { lockVersion?: number; lock_version?: number } } | undefined)?.data;
+  return data?.lockVersion ?? data?.lock_version;
 };
 
 const totalOf = (result: { data?: unknown }) => {
@@ -981,15 +1069,37 @@ export const adminApi = createApi({
     }),
 
     // ---- Home and curation ----
-    getCuration: builder.query<Curation, void>({
-      query: () => "/admin/curation",
-      transformResponse: ({ data }: { data: Curation }) => data,
+    // One set of settings for Home, kept as a draft until it's published.
+    getCuration: builder.query<CurationState, void>({
+      query: () => "/admin/home-curation",
+      transformResponse: ({ data }: { data: ApiCurationState }) => toCurationState(data),
       providesTags: ["Curation"],
     }),
-    saveCuration: builder.mutation<Curation, Curation>({
-      query: (body) => ({ url: "/admin/curation", method: "PUT", body }),
-      transformResponse: ({ data }: { data: Curation }) => data,
-      invalidatesTags: ["Curation", "History"],
+    saveCurationDraft: builder.mutation<null, { draft: Curation; lockVersion: number }>({
+      query: ({ draft, lockVersion }) => ({ url: "/admin/home-curation/draft", method: "PUT", body: { config: apiCurationConfig(draft), lock_version: lockVersion } }),
+      transformResponse: () => null,
+      // Not after a failure: a refetch would start the form again from the server's copy, losing the edits.
+      invalidatesTags: (_result, error) => (error ? [] : ["Curation"]),
+    }),
+    // Saves the edits first (when there are any), then publishes the saved draft.
+    publishCuration: builder.mutation<null, { draft: Curation | null; lockVersion: number }>({
+      async queryFn({ draft, lockVersion }, _api, _extraOptions, fetch) {
+        let version = lockVersion;
+        if (draft) {
+          const saved = await fetch({ url: "/admin/home-curation/draft", method: "PUT", body: { config: apiCurationConfig(draft), lock_version: version } });
+          if (saved.error) return { error: saved.error };
+          version = lockVersionOf(saved) ?? version + 1;
+        }
+        const published = await fetch({ url: "/admin/home-curation/publish", method: "POST", body: { lock_version: version } });
+        return published.error ? { error: published.error } : { data: null };
+      },
+      invalidatesTags: (_result, error) => (error ? [] : ["Curation", "History"]),
+    }),
+    // Throws the saved draft away: back to what's published.
+    discardCurationDraft: builder.mutation<null, { lockVersion: number }>({
+      query: ({ lockVersion }) => ({ url: "/admin/home-curation/discard", method: "POST", body: { lock_version: lockVersion } }),
+      transformResponse: () => null,
+      invalidatesTags: (_result, error) => (error ? [] : ["Curation"]),
     }),
 
     // ---- Users ----
@@ -1115,7 +1225,9 @@ export const {
   useRemoveSpeakerMutation,
   useMergeSpeakersMutation,
   useGetCurationQuery,
-  useSaveCurationMutation,
+  useSaveCurationDraftMutation,
+  usePublishCurationMutation,
+  useDiscardCurationDraftMutation,
   useGetListenersQuery,
   useGetListenerQuery,
   useListenerActionMutation,

@@ -34,7 +34,10 @@ export default function NavPanel({ extras, footer, variant = "full" }: NavPanelP
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     "rounded-xl font-medium transition",
-                    rail ? "flex flex-col items-center gap-1 py-3 text-[11px]" : "flex items-center gap-3 px-3 py-2.5 max-md:py-2 max-md:text-sm",
+                    // A little tighter on short screens (under 900px tall), so Explore and the verse card fit below.
+                    rail
+                      ? "flex flex-col items-center gap-1 py-3 text-[11px]"
+                      : "flex items-center gap-3 px-3 py-2.5 max-md:py-2 max-md:text-sm [@media(max-height:56.25rem)]:py-2",
                     active ? "bg-surface text-brand-500" : "text-muted hover:bg-surface/60 hover:text-foreground"
                   )}
                 >

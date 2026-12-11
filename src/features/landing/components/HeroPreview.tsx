@@ -11,21 +11,36 @@ interface HeroPreviewProps {
 // How far through the sermon the illustrative progress bar sits.
 const PREVIEW_PROGRESS = 0.4;
 
-// A still of the player, to show what listening looks like. Not interactive: the controls are decoration.
+// The two notes beside the player.
+const NOTE = "flex items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-sm text-foreground shadow-theme-lg";
+
+// The equaliser beside "Now playing": each bar's height while still (reduced motion), and where it starts in the loop.
+const EQ_BARS = [
+  { height: "h-2", delay: "motion-safe:[animation-delay:-0.2s]" },
+  { height: "h-3", delay: "motion-safe:[animation-delay:-0.65s]" },
+  { height: "h-2.5", delay: "motion-safe:[animation-delay:-0.95s]" },
+];
+
+// The player, to show what listening looks like. Not interactive: the controls are decoration. It settles in just
+// after the headline starts, then the progress fills and the two notes slide in from the sides and float.
 export default function HeroPreview({ sermon }: HeroPreviewProps) {
   const totalSeconds = sermon.durationSeconds ?? 0;
 
   return (
-    <figure className="relative mx-auto w-full max-w-md lg:max-w-none">
+    <figure className="landing-scroll-drift relative mx-auto w-full max-w-md lg:max-w-none">
       <div
         aria-hidden
         className="absolute -inset-6 rounded-[2.5rem] bg-brand-500/10 blur-3xl"
       />
 
-      <div className="relative rounded-3xl border border-border bg-surface/80 p-5 shadow-theme-xl backdrop-blur sm:p-6">
+      <div className="relative rounded-3xl border border-border bg-surface/80 p-5 shadow-theme-xl backdrop-blur motion-safe:animate-settle motion-safe:[animation-delay:260ms] sm:p-6">
         <div className="flex items-center justify-between text-xs font-medium text-muted">
           <span className="inline-flex items-center gap-2">
-            <span className="size-2 animate-pulse rounded-full bg-brand-500" />
+            <span aria-hidden className="flex h-3 items-end gap-[3px]">
+              {EQ_BARS.map(({ height, delay }, index) => (
+                <span key={index} className={`w-[3px] origin-bottom rounded-full bg-brand-500 ${height} motion-safe:h-3 motion-safe:animate-eq ${delay}`} />
+              ))}
+            </span>
             Now playing
           </span>
           <span>{primaryCategory(sermon)?.name}</span>
@@ -51,7 +66,7 @@ export default function HeroPreview({ sermon }: HeroPreviewProps) {
         <div aria-hidden className="mt-5">
           <div className="h-1.5 overflow-hidden rounded-full bg-surface-raised">
             <div
-              className="h-full rounded-full bg-brand-500"
+              className="h-full origin-left rounded-full bg-brand-500 motion-safe:animate-fill motion-safe:[animation-delay:900ms]"
               style={{ width: `${PREVIEW_PROGRESS * 100}%` }}
             />
           </div>
@@ -72,21 +87,26 @@ export default function HeroPreview({ sermon }: HeroPreviewProps) {
         </div>
       </div>
 
+      {/* Each note: the outer element slides in, the inner one floats (out of step with the other). */}
       {sermon.scripture && (
         <div
           aria-hidden
-          className="absolute -left-4 top-24 hidden items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-sm text-foreground shadow-theme-lg sm:flex lg:-left-10"
+          className="absolute -left-4 top-24 hidden motion-safe:animate-slide-from-left motion-safe:[animation-delay:1100ms] sm:block lg:-left-10"
         >
-          <BookOpen className="size-4 text-brand-500" />
-          {sermon.scripture}
+          <div className={`${NOTE} motion-safe:animate-float`}>
+            <BookOpen className="size-4 text-brand-500" />
+            {sermon.scripture}
+          </div>
         </div>
       )}
       <div
         aria-hidden
-        className="absolute -right-4 top-[42%] hidden items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-sm text-foreground shadow-theme-lg sm:flex lg:-right-8"
+        className="absolute -right-4 top-[42%] hidden motion-safe:animate-slide-from-right motion-safe:[animation-delay:1300ms] sm:block lg:-right-8"
       >
-        <Bookmark className="size-4 fill-current text-brand-500" />
-        Saved to library
+        <div className={`${NOTE} motion-safe:animate-float motion-safe:[animation-delay:-3.5s] motion-safe:[animation-duration:8s]`}>
+          <Bookmark className="size-4 fill-current text-brand-500" />
+          Saved to library
+        </div>
       </div>
     </figure>
   );
