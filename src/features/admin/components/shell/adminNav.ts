@@ -6,7 +6,7 @@ export interface AdminNavItem {
   label: string;
   href: string;
   icon: LucideIcon;
-  // Shows the open-reports count.
+  // Shows how many reports are pending.
   badge?: "reports";
 }
 
@@ -16,8 +16,8 @@ export const ADMIN_NAV: { heading: string; items: AdminNavItem[] }[] = [
     items: [
       { label: "Dashboard", href: ADMIN_ROUTES.dashboard, icon: LayoutGrid },
       { label: "Sermons", href: ADMIN_ROUTES.sermons, icon: Headphones },
-      { label: "Categories & speakers", href: ADMIN_ROUTES.library, icon: Tag },
-      { label: "Home and curation", href: ADMIN_ROUTES.curation, icon: Star },
+      { label: "Categories & Speakers", href: ADMIN_ROUTES.library, icon: Tag },
+      { label: "Home & Curation", href: ADMIN_ROUTES.curation, icon: Star },
     ],
   },
   {

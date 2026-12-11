@@ -2,7 +2,6 @@ import { findBook } from "@/features/bible/lib/books";
 import type { AdminScripture, MissingInfo, SermonStatus, SermonStatusFilter } from "@/features/admin/types";
 import { fail, field, invalid, noContent, ok, type MockResponse, type MockRoute } from "../../http";
 import { adminContext, catalogueUnavailable } from "./context";
-import { openReportGroups } from "./reports";
 import {
   byNewest,
   ids,
@@ -125,7 +124,6 @@ export const adminSermonRoutes: MockRoute[] = [
       const placeholders = placeholderDescriptions(sermons);
       const all = sermons.map((sermon) => withMissing(sermon, placeholders));
       const noCategory = all.filter((s) => s.missing.includes("category"));
-      const groups = await openReportGroups(context, ctx.state);
       const published = all.filter((s) => s.status === "published").sort(byNewest);
       return ok({
         data: {
@@ -135,7 +133,6 @@ export const adminSermonRoutes: MockRoute[] = [
           attention: {
             noCategory: { count: noCategory.length, examples: noCategory.slice(0, 3).map((s) => s.title) },
             placeholderDescriptions: { count: all.filter((s) => s.missing.includes("description")).length },
-            openReports: { count: groups.length, oldestAt: groups.map((g) => g.firstAt).sort()[0] ?? null },
           },
           recentlyPublished: published.slice(0, 3),
         },

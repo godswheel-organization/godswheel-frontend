@@ -5,6 +5,7 @@ import { API_BASE_URL } from "@/lib/api/auth/apiBase";
 import { env } from "@/lib/env";
 import { clearAdminSession, getAdminAccessToken, saveAdminSession } from "../lib/adminSession";
 import { chapterLength } from "../lib/chapterLength";
+import { readReportDescription } from "@/features/reports/lib/reasons";
 import { audioContentType, UNKNOWN_LENGTH } from "../lib/files";
 import { bumpLibraryVersion } from "../lib/libraryVersion";
 import type {
@@ -29,8 +30,10 @@ import type {
   ListenerAction,
   ListenerStatus,
   MissingInfo,
-  ReportGroup,
+  ReportFilter,
+  ReportPage,
   ReportStatus,
+  SermonReport,
   SermonStatus,
   SermonStatusFilter,
   SpeakerInput,
@@ -80,6 +83,10 @@ export const ADMIN_LIVE_ENDPOINTS = [
   "DELETE /admin/sermons/bulk",
   "GET /admin/dashboard/overview",
   "GET /admin/dashboard/listening-activity",
+  "GET /admin/sermon-reports",
+  "GET /admin/sermon-reports/:id",
+  "PATCH /admin/sermon-reports/:id",
+  "DELETE /admin/sermon-reports/:id",
 ];
 
 const ADMIN_LIVE_PATTERNS = ADMIN_LIVE_ENDPOINTS.map(
@@ -154,6 +161,30 @@ interface ApiListeningActivity {
   };
   daily_activity?: ApiListeningDay[];
   dailyActivity?: ApiListeningDay[];
+}
+
+// GET /admin/sermon-reports and /admin/sermon-reports/:id. The API camelizes its keys; snake_case is read too.
+interface ApiSermonReport {
+  id: string;
+  description?: string | null;
+  status?: string;
+  inserted_at?: string;
+  insertedAt?: string;
+  updated_at?: string;
+  updatedAt?: string;
+  sermon?: { id: string; title?: string | null; slug?: string | null } | null;
+  user?: { id: string; full_name?: string | null; fullName?: string | null; email?: string | null } | null;
+}
+
+interface ApiPageMeta {
+  page?: number;
+  page_size?: number;
+  pageSize?: number;
+  limit?: number;
+  total_entries?: number;
+  totalEntries?: number;
+  total_pages?: number;
+  totalPages?: number;
 }
 
 // The docs give these in snake_case, but the API has answered camelCase elsewhere (the listener's sign-in, the
@@ -386,6 +417,45 @@ const percent = (value: number | undefined) => {
   return Math.min(100, Math.max(0, value <= 1 ? value * 100 : value));
 };
 
+const REPORT_STATUSES: ReportStatus[] = ["pending", "under_review", "resolved", "dismissed"];
+const REPORT_PAGE_SIZE = 20;
+// Every list or count of reports (the Reports screen, the sidebar badge, the dashboard, a sermon's page). One report
+// has its own tag, { type: "Reports", id }, so a change to it can refresh the lists without fetching it again.
+const REPORT_LISTS = { type: "Reports", id: "LIST" } as const;
+
+export function toSermonReport(api: ApiSermonReport): SermonReport {
+  const { reason, details } = readReportDescription(api.description ?? "");
+  const status = REPORT_STATUSES.find((known) => known === api.status) ?? "pending";
+  const createdAt = api.insertedAt ?? api.inserted_at ?? "";
+  return {
+    id: api.id,
+    status,
+    reason,
+    details,
+    createdAt,
+    updatedAt: api.updatedAt ?? api.updated_at ?? createdAt,
+    sermon: api.sermon ? { id: api.sermon.id, title: api.sermon.title || "Untitled sermon", slug: api.sermon.slug ?? null } : null,
+    reporter: api.user ? { id: api.user.id, name: api.user.fullName ?? api.user.full_name ?? null, email: api.user.email ?? null } : null,
+  };
+}
+
+function toReportPage(data: ApiSermonReport[], meta: ApiPageMeta | undefined, asked: number): ReportPage {
+  const pageSize = meta?.pageSize ?? meta?.page_size ?? meta?.limit ?? asked;
+  const total = meta?.totalEntries ?? meta?.total_entries ?? data.length;
+  return {
+    items: data.map(toSermonReport),
+    page: meta?.page ?? 1,
+    pageSize,
+    total,
+    totalPages: meta?.totalPages ?? meta?.total_pages ?? Math.ceil(total / Math.max(1, pageSize)),
+  };
+}
+
+const totalOf = (result: { data?: unknown }) => {
+  const meta = (result.data as { meta?: ApiPageMeta } | undefined)?.meta;
+  return meta?.totalEntries ?? meta?.total_entries ?? 0;
+};
+
 export function toListeningActivity(api: ApiListeningActivity, asked: ListeningPeriod): ListeningActivity {
   const metrics = api.metrics ?? {};
   return {
@@ -438,6 +508,18 @@ export interface SermonUpload {
 }
 
 // Everything an admin change could alter, refreshed after each one (the dashboard counts and History included).
+// Reports no admin has looked at yet: how many, and when the oldest was sent (the last of the newest-first list).
+// The dashboard still shows without them, as none.
+async function oldestPending(fetch: Fetch): Promise<AdminOverview["attention"]["pendingReports"]> {
+  const first = await fetch({ url: "/admin/sermon-reports", params: { status: "pending", page_size: 1 } });
+  if (first.error) return { count: 0, oldestAt: null };
+  const count = totalOf(first);
+  if (count === 0) return { count, oldestAt: null };
+  const last = count === 1 ? first : await fetch({ url: "/admin/sermon-reports", params: { status: "pending", page_size: 1, page: count } });
+  const oldest = last.error ? undefined : (last.data as { data?: ApiSermonReport[] }).data?.[0];
+  return { count, oldestAt: oldest ? toSermonReport(oldest).createdAt || null : null };
+}
+
 const CHANGED = ["Sermons", "Library", "History"] as const;
 
 export const adminApi = createApi({
@@ -506,9 +588,8 @@ export const adminApi = createApi({
 
     // ---- Dashboard ----
     // The counts, plays and new listeners come from the API's dashboard overview; what needs attention is worked out
-    // from the whole catalogue. Open reports still come from the in-browser mock (no live endpoint is wired up for
-    // them yet), and summaries carry no description, so placeholder descriptions aren't counted. If the stats fail,
-    // the rest of the dashboard still shows, with the counts worked out here.
+    // from the whole catalogue, plus the reports still pending. Summaries carry no description, so placeholder
+    // descriptions aren't counted. If the stats or the reports fail, the rest of the dashboard still shows.
     getOverview: builder.query<AdminOverview, void>({
       async queryFn(_arg, _api, _extraOptions, fetch) {
         const [sermons, speakers, categories, stats] = await Promise.all([
@@ -523,8 +604,7 @@ export const adminApi = createApi({
         const all = sermons.data.map(toAdminSermon);
         const published = all.filter((sermon) => sermon.status === "published").sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
         const noCategory = all.filter((sermon) => sermon.missing.includes("category"));
-        const reports = await fetch("/admin/overview");
-        const openReports = reports.error ? { count: 0, oldestAt: null } : (reports.data as { data: AdminOverview }).data.attention.openReports;
+        const pendingReports = await oldestPending(fetch);
         const live: ApiDashboardOverview = stats.error ? {} : ((stats.data as { data?: ApiDashboardOverview }).data ?? {});
         return {
           data: {
@@ -536,13 +616,13 @@ export const adminApi = createApi({
             attention: {
               noCategory: { count: noCategory.length, examples: noCategory.slice(0, 3).map((sermon) => sermon.title) },
               placeholderDescriptions: { count: 0 },
-              openReports,
+              pendingReports,
             },
             recentlyPublished: published.slice(0, 3),
           },
         };
       },
-      providesTags: ["Sermons", "Library", "Reports"],
+      providesTags: ["Sermons", "Library", REPORT_LISTS],
     }),
 
     // Plays, minutes listened and completion rate, by day, for this week or the last 30 days.
@@ -708,7 +788,16 @@ export const adminApi = createApi({
     deleteSermon: builder.mutation<null, string>({
       query: (id) => ({ url: "/admin/sermons/bulk", method: "DELETE", body: { sermon_ids: [id] } }),
       transformResponse: () => null,
-      invalidatesTags: [...CHANGED, "Curation"],
+      invalidatesTags: [...CHANGED, "Curation", "Reports"],
+    }),
+    // All or nothing: if any of them is missing, the API deletes none (404). Their audio and pictures are removed
+    // from storage afterwards.
+    deleteSermons: builder.mutation<{ deleted: number }, string[]>({
+      query: (ids) => ({ url: "/admin/sermons/bulk", method: "DELETE", body: { sermon_ids: [...new Set(ids)] } }),
+      transformResponse: ({ data }: { data?: { deletedCount?: number; deleted_count?: number } }, _meta, ids) => ({
+        deleted: data?.deletedCount ?? data?.deleted_count ?? new Set(ids).size,
+      }),
+      invalidatesTags: [...CHANGED, "Curation", "Reports"],
     }),
     // The API has no bulk edit, so each sermon is changed in turn; it stops at the first refusal.
     bulkUpdateSermons: builder.mutation<{ updated: number }, BulkSermonAction>({
@@ -852,18 +941,55 @@ export const adminApi = createApi({
     }),
 
     // ---- Reports ----
-    getReports: builder.query<{ groups: ReportGroup[]; counts: Record<ReportStatus, number> }, ReportStatus>({
-      query: (status) => ({ url: "/admin/reports", params: { status } }),
-      transformResponse: ({ data, meta }: { data: ReportGroup[]; meta: { counts: Record<ReportStatus, number> } }) => ({
-        groups: data,
-        counts: meta.counts,
+    // Listeners' reports, newest first, by status and/or sermon.
+    getReports: builder.query<ReportPage, ReportFilter>({
+      query: ({ status, sermonId, page = 1, pageSize = REPORT_PAGE_SIZE }) => ({
+        url: "/admin/sermon-reports",
+        params: { status, sermon_id: sermonId, page, page_size: pageSize },
       }),
-      providesTags: ["Reports"],
+      transformResponse: ({ data, meta }: { data: ApiSermonReport[]; meta?: ApiPageMeta }, _meta, { pageSize = REPORT_PAGE_SIZE }) =>
+        toReportPage(data, meta, pageSize),
+      providesTags: [REPORT_LISTS],
     }),
-    setReportStatus: builder.mutation<{ updated: number }, { reportIds: string[]; status: ReportStatus }>({
-      query: (body) => ({ url: "/admin/reports/status", method: "POST", body }),
-      transformResponse: ({ data }: { data: { updated: number } }) => data,
-      invalidatesTags: ["Reports", "History"],
+    // How many reports have each status: one page of one per status, for its total.
+    getReportCounts: builder.query<Record<ReportStatus, number>, void>({
+      async queryFn(_arg, _api, _extraOptions, fetch) {
+        const results = await Promise.all(
+          REPORT_STATUSES.map((status) => fetch({ url: "/admin/sermon-reports", params: { status, page_size: 1 } }))
+        );
+        const failed = results.find((result) => result.error);
+        if (failed?.error) return { error: failed.error };
+        return { data: Object.fromEntries(REPORT_STATUSES.map((status, index) => [status, totalOf(results[index])])) as Record<ReportStatus, number> };
+      },
+      providesTags: [REPORT_LISTS],
+    }),
+    getReport: builder.query<SermonReport, string>({
+      query: (id) => `/admin/sermon-reports/${encodeURIComponent(id)}`,
+      transformResponse: ({ data }: { data: ApiSermonReport }) => toSermonReport(data),
+      providesTags: (_result, _error, id) => [{ type: "Reports", id }],
+      // Fetched fresh each time the dialog opens, never from a copy left from earlier.
+      keepUnusedDataFor: 0,
+    }),
+    setReportStatus: builder.mutation<SermonReport, { id: string; status: ReportStatus }>({
+      query: ({ id, status }) => ({ url: `/admin/sermon-reports/${encodeURIComponent(id)}`, method: "PATCH", body: { status } }),
+      transformResponse: ({ data }: { data: ApiSermonReport }) => toSermonReport(data),
+      // The report itself is updated at once; the lists and counts are fetched again.
+      async onQueryStarted({ id }, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(adminApi.util.upsertQueryData("getReport", id, data));
+        } catch {
+          // The caller shows the failure.
+        }
+      },
+      invalidatesTags: [REPORT_LISTS],
+    }),
+    // Soft delete: it leaves every list, but the API keeps the row, so the listener still can't report that sermon
+    // again. Only the lists are refreshed: the report itself would answer 404 now.
+    deleteReport: builder.mutation<null, string>({
+      query: (id) => ({ url: `/admin/sermon-reports/${encodeURIComponent(id)}`, method: "DELETE" }),
+      transformResponse: () => null,
+      invalidatesTags: [REPORT_LISTS],
     }),
 
     // ---- History ----
@@ -887,6 +1013,7 @@ export const {
   useUpdateSermonMutation,
   useSetSermonDurationMutation,
   useDeleteSermonMutation,
+  useDeleteSermonsMutation,
   useBulkUpdateSermonsMutation,
   useGetAdminCategoriesQuery,
   useCreateCategoryMutation,
@@ -903,6 +1030,9 @@ export const {
   useGetListenersQuery,
   useListenerActionMutation,
   useGetReportsQuery,
+  useGetReportCountsQuery,
+  useGetReportQuery,
   useSetReportStatusMutation,
+  useDeleteReportMutation,
   useGetHistoryQuery,
 } = adminApi;

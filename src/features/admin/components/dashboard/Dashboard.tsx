@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { AlignLeft, Flag, Plus, Tag, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
@@ -8,6 +8,7 @@ import { Skeleton } from "@/shared/ui/skeleton/Skeleton";
 import { useGetAdminSpeakersQuery, useGetListeningActivityQuery, useGetOverviewQuery } from "../../api/adminApi";
 import type { AdminOverview, ListeningDay, ListeningPeriod } from "../../types";
 import { formatAgo, formatMinutes, plural } from "../../lib/format";
+import { listeningSlots } from "../../lib/listeningSlots";
 import { ADMIN_ROUTES } from "../../lib/routes";
 import { Card, CardHeader } from "../ui/Card";
 import PageHeader from "../ui/PageHeader";
@@ -45,7 +46,7 @@ export default function Dashboard() {
             <Stat
               label="Plays this week"
               value={overview?.playsThisWeek ?? undefined}
-              note={overview && (overview.playsThisWeek === null ? "couldn't load listening stats" : "counted after 30 seconds of listening")}
+              note={overview && (overview.playsThisWeek === null ? "couldn't load listening stats" : "since Monday, each with 30+ seconds heard")}
               loading={isLoading}
             />
             <Stat
@@ -56,9 +57,10 @@ export default function Dashboard() {
             />
           </section>
 
-          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+             <ListeningChart />
             <NeedsAttention overview={overview} loading={isLoading} />
-            <ListeningChart />
+           
           </div>
 
           <Card aria-labelledby="recent-title">
@@ -128,7 +130,7 @@ interface AttentionItem {
 function NeedsAttention({ overview, loading }: { overview?: AdminOverview; loading: boolean }) {
   const items: AttentionItem[] = [];
   if (overview) {
-    const { noCategory, placeholderDescriptions, openReports } = overview.attention;
+    const { noCategory, placeholderDescriptions, pendingReports } = overview.attention;
     if (noCategory.count > 0) {
       const more = noCategory.count - noCategory.examples.length;
       items.push({
@@ -155,14 +157,14 @@ function NeedsAttention({ overview, loading }: { overview?: AdminOverview; loadi
         href: ADMIN_ROUTES.sermonsWith({ status: "missing", missing: "description" }),
       });
     }
-    if (openReports.count > 0) {
+    if (pendingReports.count > 0) {
       items.push({
         key: "reports",
         icon: Flag,
         tone: "bg-gray-100 text-gray-500",
-        title: `${plural(openReports.count, "open report")} from listeners`,
-        body: openReports.oldestAt ? `Oldest sent ${formatAgo(openReports.oldestAt).toLowerCase()}.` : "",
-        action: "Open",
+        title: `${plural(pendingReports.count, "report")} from listeners ${pendingReports.count === 1 ? "is" : "are"} waiting`,
+        body: pendingReports.oldestAt ? `Oldest sent ${formatAgo(pendingReports.oldestAt).toLowerCase()}.` : "",
+        action: "Review",
         href: ADMIN_ROUTES.reports,
       });
     }
@@ -213,30 +215,25 @@ const dayMonth = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "shor
 const fullDay = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" });
 const number = (value: number) => Math.round(value).toLocaleString("en-GB");
 
-// Midweek the API reports only the days so far: the week still gets its seven slots, from its first day, so the bars
-// keep their width and the days still to come show empty.
-function weekSlots(days: ListeningDay[]): { date: string; day: ListeningDay | null }[] {
-  if (days.length === 0 || days.length >= 7) return days.map((day) => ({ date: day.date, day }));
-  const first = dayOf(days[0].date);
-  return Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(first.getFullYear(), first.getMonth(), first.getDate() + index);
-    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-    return { date: key, day: days.find((day) => day.date === key) ?? null };
-  });
+
+// What the bars show. Completion stays a figure: a day with one play would swing between 0% and 100%.
+type ListeningMetric = "plays" | "minutes";
+
+// A round top for the scale (1, 2 or 5 times a power of ten), so the gridline reads as a plain number.
+function niceMax(value: number): number {
+  if (!(value > 0)) return 1;
+  const power = 10 ** Math.floor(Math.log10(value));
+  const step = [1, 2, 5, 10].find((multiple) => value <= multiple * power) ?? 10;
+  return step * power;
 }
 
 function ListeningChart() {
   const [period, setPeriod] = useState<ListeningPeriod>("this_week");
+  const [metric, setMetric] = useState<ListeningMetric>("plays");
   // Plays keep coming in: fetched again when the dashboard is opened, at most once a minute.
   const { data, isFetching, error, refetch } = useGetListeningActivityQuery(period, { refetchOnMountOrArgChange: 60 });
   const activity = data?.period === period ? data : undefined;
   const days = activity?.days ?? [];
-  const most = Math.max(1, ...days.map((day) => day.plays));
-  const weekly = period === "this_week";
-  // Thirty labels don't fit: the first day, the middle one and the last.
-  const marks = weekly ? [] : [...new Set([0, Math.floor((days.length - 1) / 2), days.length - 1])].map((index) => days[index]).filter(Boolean);
-  const slots = weekly ? weekSlots(days) : days.map((day) => ({ date: day.date, day }));
-  const latest = days[days.length - 1]?.date;
 
   return (
     <Card aria-labelledby="listening-title" className="flex flex-col gap-5 p-5 sm:p-6">
@@ -280,69 +277,197 @@ function ListeningChart() {
         </div>
       ) : (
         <>
-          <dl className={cn("grid grid-cols-3 gap-3", isFetching && "opacity-60")}>
-            <Metric label="Plays" value={number(activity.totalPlays)} />
-            <Metric label="Minutes listened" value={number(activity.minutesListened)} />
+          {/* Plays and Minutes listened choose what the bars show. */}
+          <div role="group" aria-label="Show in the chart" className={cn("grid grid-cols-3 gap-2 sm:gap-3", isFetching && "opacity-60")}>
+            <Metric label="Plays" value={number(activity.totalPlays)} selected={metric === "plays"} onSelect={() => setMetric("plays")} />
+            <Metric
+              label="Minutes listened"
+              value={number(activity.minutesListened)}
+              selected={metric === "minutes"}
+              onSelect={() => setMetric("minutes")}
+            />
             <Metric label="Completion" value={`${Math.round(activity.completionRate)}%`} />
-          </dl>
+          </div>
 
           {days.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted">No listening recorded for this period yet.</p>
           ) : (
-            <div>
-              <div aria-hidden className={cn("flex h-40 items-end border-b border-border pb-1", weekly ? "gap-2.5" : "gap-[3px]")}>
-                {slots.map(({ date, day }) =>
-                  day ? (
-                    <div
-                      key={date}
-                      title={`${fullDay.format(dayOf(date))}: ${plural(day.plays, "play")}, ${number(day.minutesListened)} min`}
-                      className={cn("flex-1 rounded-t-md rounded-b-[2px]", date === latest ? "bg-brand-500" : "bg-brand-100")}
-                      // A day with no plays still shows a sliver, so the days line up.
-                      style={{ height: `${Math.max(2, (day.plays / most) * 100)}%` }}
-                    />
-                  ) : (
-                    // A day still to come.
-                    <div key={date} className="flex-1" />
-                  )
-                )}
-              </div>
-              {weekly ? (
-                <div aria-hidden className="mt-2 flex gap-2.5 text-xs text-muted">
-                  {slots.map(({ date, day }) => (
-                    <span key={date} className={cn("flex-1 text-center", !day && "text-gray-300")}>
-                      {weekday.format(dayOf(date))}
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <div aria-hidden className="mt-2 flex justify-between text-xs text-muted">
-                  {marks.map((day) => (
-                    <span key={day.date}>{dayMonth.format(dayOf(day.date))}</span>
-                  ))}
-                </div>
-              )}
-              <ul className="sr-only">
-                {days.map((day) => (
-                  <li key={day.date}>
-                    {fullDay.format(dayOf(day.date))}: {plural(day.plays, "play")}, {number(day.minutesListened)} minutes listened
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <ListeningBars days={days} weekly={period === "this_week"} metric={metric} />
           )}
 
-          <p className="text-sm leading-relaxed text-muted">A play counts once someone has listened for 30 seconds.</p>
+          <p className="text-sm leading-relaxed text-muted">
+            A play counts at 30 seconds heard, and is complete at 90%. Skipped parts don&rsquo;t count.
+          </p>
         </>
       )}
     </Card>
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
+// A headline figure. With onSelect it's also the switch for what the bars show.
+function Metric({ label, value, selected, onSelect }: { label: string; value: string; selected?: boolean; onSelect?: () => void }) {
+  const content = (
+    <>
+      <span className={cn("text-xs", selected ? "font-medium text-brand-500" : "text-muted")}>{label}</span>
+      <span className="text-lg font-semibold tabular-nums text-foreground sm:text-xl">{value}</span>
+    </>
+  );
+  if (!onSelect) return <div className="flex min-w-0 flex-col gap-1 px-2 py-1.5 sm:px-2.5">{content}</div>;
   return (
-    <div className="flex flex-col gap-1">
-      <dt className="text-xs text-muted">{label}</dt>
-      <dd className="text-xl font-semibold tabular-nums text-foreground">{value}</dd>
-    </div>
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onSelect}
+      className={cn(
+        "flex min-w-0 flex-col items-start gap-1 rounded-xl border px-2 py-1.5 text-left transition sm:px-2.5",
+        selected ? "border-brand-200 bg-brand-50" : "border-transparent hover:bg-gray-50"
+      )}
+    >
+      {content}
+    </button>
+  );
+}
+
+const METRIC_LABEL: Record<ListeningMetric, string> = { plays: "Plays per day", minutes: "Minutes listened per day" };
+const valueOf = (day: ListeningDay, metric: ListeningMetric) => (metric === "plays" ? day.plays : day.minutesListened);
+
+// One column per day, from a single baseline, against a round top value. Hovering a day (anywhere in its column) or
+// moving through the days with the arrow keys shows that day's plays, minutes and completion. The list after it
+// gives every day's numbers to a screen reader.
+function ListeningBars({ days, weekly, metric }: { days: ListeningDay[]; weekly: boolean; metric: ListeningMetric }) {
+  const [active, setActive] = useState<number | null>(null);
+  const slots = listeningSlots(days, weekly);
+  const top = niceMax(Math.max(0, ...days.map((day) => valueOf(day, metric))));
+  // 0, the middle (when it's a whole number: no half plays) and the top.
+  const ticks = Number.isInteger(top / 2) ? [0, top / 2, top] : [0, top];
+  // Today (the last day that has happened, a UTC date as the API's are) stands out.
+  const latest = slots.findLast((slot) => slot.day)?.date;
+  // Thirty labels don't fit: the first day, the middle one and the last.
+  const marks = weekly ? [] : [...new Set([0, Math.floor((slots.length - 1) / 2), slots.length - 1])].map((index) => slots[index]);
+  // Only days that have happened can be pointed at.
+  const filled = slots.flatMap((slot, index) => (slot.day ? [index] : []));
+  const shown = active !== null ? slots[active] : null;
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    const at = active === null ? filled.length - 1 : filled.indexOf(active);
+    const next =
+      event.key === "ArrowRight" ? Math.min(filled.length - 1, at + 1)
+      : event.key === "ArrowLeft" ? Math.max(0, at - 1)
+      : event.key === "Home" ? 0
+      : event.key === "End" ? filled.length - 1
+      : null;
+    if (next === null) {
+      if (event.key === "Escape") setActive(null);
+      return;
+    }
+    event.preventDefault();
+    setActive(filled[next]);
+  };
+
+  return (
+    <figure>
+      <figcaption className="sr-only">{METRIC_LABEL[metric]}</figcaption>
+      <div className="flex gap-2">
+        {/* The Y axis: its title, read bottom to top, then the values at the gridlines. */}
+        <div aria-hidden className="flex h-40 w-4 shrink-0 items-center justify-center">
+          <span className="rotate-180 whitespace-nowrap text-xs text-muted [writing-mode:vertical-rl]">{METRIC_LABEL[metric]}</span>
+        </div>
+        <div aria-hidden className="relative h-40 min-w-5 shrink-0 text-right text-xs tabular-nums text-muted">
+          {ticks.map((tick) => (
+            <span key={tick} className="absolute right-0 translate-y-1/2 leading-none" style={{ bottom: `${(tick / top) * 100}%` }}>
+              {number(tick)}
+            </span>
+          ))}
+          {/* Keeps the column as wide as its widest value. */}
+          <span className="invisible block leading-none">{number(top)}</span>
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+      <div className="relative">
+        <div
+          role="group"
+          tabIndex={0}
+          aria-label={`${METRIC_LABEL[metric]}. Use the arrow keys to go through the days.`}
+          onKeyDown={onKeyDown}
+          onFocus={() => setActive((current) => current ?? filled[filled.length - 1] ?? null)}
+          onBlur={() => setActive(null)}
+          onPointerLeave={() => setActive(null)}
+          className="relative flex h-40 items-stretch rounded-sm border-y border-t-gray-100 border-b-gray-300 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500"
+        >
+          {/* The middle gridline (the top one is the border). */}
+          {ticks.length > 2 && <div aria-hidden className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-gray-100" />}
+          {slots.map(({ date, day }, index) => {
+            const value = day ? valueOf(day, metric) : 0;
+            return (
+              <div
+                key={date}
+                // The whole column is the target, not just the bar.
+                onPointerEnter={() => day && setActive(index)}
+                className="relative flex flex-1 items-end justify-center px-[1px]"
+              >
+                {day && (
+                  <div
+                    className={cn(
+                      "w-full max-w-6 rounded-t-[4px] transition-colors",
+                      date === latest ? "bg-brand-500" : active === index ? "bg-brand-300" : "bg-brand-100"
+                    )}
+                    // A day with nothing still shows a sliver, so the days line up.
+                    style={{ height: value > 0 ? `${Math.max(2, (value / top) * 100)}%` : "2px" }}
+                  />
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {shown?.day && active !== null && (
+          <div
+            role="status"
+            className="pointer-events-none absolute top-1 z-10 w-max min-w-36 rounded-xl border border-border bg-white px-3 py-2 text-xs shadow-theme-lg"
+            // Beside the day, never over its bar: to its right in the chart's first half, to its left in the second.
+            style={
+              active < slots.length / 2
+                ? { left: `calc(${((active + 1) / slots.length) * 100}% + 6px)` }
+                : { right: `calc(${(1 - active / slots.length) * 100}% + 6px)` }
+            }
+          >
+            <p className="font-medium text-foreground">{fullDay.format(dayOf(shown.date))}</p>
+            <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+              <dd className="text-right font-semibold tabular-nums text-foreground">{number(shown.day.plays)}</dd>
+              <dt className="text-muted">{shown.day.plays === 1 ? "play" : "plays"}</dt>
+              <dd className="text-right font-semibold tabular-nums text-foreground">{number(shown.day.minutesListened)}</dd>
+              <dt className="text-muted">minutes listened</dt>
+              <dd className="text-right font-semibold tabular-nums text-foreground">{Math.round(shown.day.completionRate)}%</dd>
+              <dt className="text-muted">completion</dt>
+            </dl>
+          </div>
+        )}
+      </div>
+
+      {weekly ? (
+        <div aria-hidden className="flex text-xs text-muted">
+          {slots.map(({ date, day }) => (
+            <span key={date} className={cn("flex-1 text-center", !day && "text-gray-300")}>
+              {weekday.format(dayOf(date))}
+            </span>
+          ))}
+        </div>
+      ) : (
+        <div aria-hidden className="flex justify-between text-xs text-muted">
+          {marks.map((day) => (
+            <span key={day.date}>{dayMonth.format(dayOf(day.date))}</span>
+          ))}
+        </div>
+      )}
+      <ul className="sr-only">
+        {slots.flatMap(({ day }) => (day ? [day] : [])).map((day) => (
+          <li key={day.date}>
+            {fullDay.format(dayOf(day.date))}: {plural(day.plays, "play")}, {number(day.minutesListened)} minutes listened,{" "}
+            {Math.round(day.completionRate)}% completion
+          </li>
+        ))}
+      </ul>
+        </div>
+      </div>
+    </figure>
   );
 }

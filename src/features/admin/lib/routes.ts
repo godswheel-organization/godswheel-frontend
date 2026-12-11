@@ -13,6 +13,8 @@ export const ADMIN_ROUTES = {
   curation: "/admin/curation",
   users: "/admin/users",
   reports: "/admin/reports",
+  // The reports list narrowed (?sermon=), on a tab (?status=), or with one open (?report=).
+  reportsWith: (params: Record<string, string>) => `/admin/reports?${new URLSearchParams(params)}`,
   history: "/admin/history",
 } as const;
 

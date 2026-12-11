@@ -1,15 +1,9 @@
-// TODO(backend): replace with the real reports contract once the Godswheel API spec is available.
 export type ReportReason = "wrong_information" | "rights_concern" | "inappropriate_content" | "other";
 
+// POST /sermons/:id/reports: signed in only, one per listener per sermon. (Anything that isn't about a sermon goes
+// to the team by email: see lib/contact.ts.)
 export interface ReportRequest {
-  // Absent for a general report (from Settings or About → Contact us).
-  sermonId?: string;
+  sermonId: string;
   reason: ReportReason;
   details: string;
-  // So the team can reply. Optional.
-  email?: string;
-}
-
-export interface ReportReceipt {
-  id: string;
 }

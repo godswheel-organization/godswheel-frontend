@@ -2,14 +2,13 @@ import { accountRoutes } from "./handlers/account";
 import { adminRoutes } from "./handlers/admin";
 import { authRoutes } from "./handlers/auth";
 import { libraryRoutes } from "./handlers/library";
-import { reportRoutes } from "./handlers/reports";
 import { fail, type MockContext, type MockResponse, type MockRoute } from "./http";
 
 // First match wins, so literal paths ("/library/sermons") come before parameterised ones ("/library/sermons/:sermonId").
 // The sermon catalogue, bookmarks, notes and playback progress are the live API's, so they have no routes here,
 // and the Bible's text ships with the app itself (public/bible-data).
 // The admin side's endpoints (/admin/...) answer only a signed-in admin.
-const ROUTES: MockRoute[] = [...authRoutes, ...libraryRoutes, ...accountRoutes, ...reportRoutes, ...adminRoutes];
+const ROUTES: MockRoute[] = [...authRoutes, ...libraryRoutes, ...accountRoutes, ...adminRoutes];
 
 const compiled = ROUTES.map((route) => ({
   route,

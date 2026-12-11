@@ -7,6 +7,8 @@ import { useLazyGetProgressQuery, useRecordProgressMutation } from "@/features/l
 import { useGetSermonAudioQuery, useGetSermonQuery } from "@/features/sermons/api/sermonsApi";
 import { isApiId } from "@/features/sermons/lib/apiSermon";
 import { useAppDispatch, useAppSelector } from "@/lib/store";
+import { ListenedSegments } from "../lib/listenedSegments";
+import { sendListened } from "../lib/playbackSessions";
 import { showResumeToast } from "./ResumeToast";
 import { durationKnown, durationOf, finished, pause, progressTo, seekTo, sermonDetailsLoaded, tick } from "../store/playerSlice";
 
@@ -17,6 +19,8 @@ const SEEK_TOLERANCE_SECONDS = 1.5;
 // A saved position is only resumed from if it's past the opening and short of the end.
 const RESUME_AFTER_SECONDS = 15;
 const RESUME_BEFORE_END_SECONDS = 30;
+// How often what a signed-in listener heard is sent while playing (also sent on pause, finish, switch and leaving).
+const REPORT_EVERY_MS = 30_000;
 
 // Makes the player actually advance. Renders nothing visible. Mounted once, in the app layout.
 //
@@ -25,6 +29,9 @@ const RESUME_BEFORE_END_SECONDS = 30;
 // record (GET /sermons/{id}) merged in, for its passages. Started from the top by a signed-in listener, it picks
 // up where they left it on any device (GET /sermons/{id}/progress). The mock catalogue's sermons have no audio
 // and run a one-second clock instead, so the seek bar, time left and listening history still behave.
+//
+// For the admin's listening stats (plays, minutes listened, completion), the stretches a signed-in listener actually
+// heard of a real sermon are sent to POST /sermons/{id}/playback-sessions (see lib/listenedSegments.ts).
 export default function PlaybackEngine() {
   const dispatch = useAppDispatch();
   const { current, isPlaying, positionSeconds } = useAppSelector((state) => state.player);
@@ -140,6 +147,71 @@ export default function PlaybackEngine() {
     return () => clearInterval(interval);
   }, [currentId, isPlaying, saveProgress]);
 
+  // ---- Listening stats ----
+  const listened = useRef(new ListenedSegments());
+  // Sends what was heard of one sermon. Its length must be known: segments can't go past it.
+  const report = useCallback((sermonId: string, lengthSeconds: number, flush: boolean) => {
+    if (!isApiId(sermonId) || lengthSeconds <= 0) return;
+    const tracker = listened.current;
+    const segments = tracker.take(lengthSeconds);
+    if (segments.length === 0) return;
+    void sendListened(sermonId, segments, flush).then((sent) => {
+      // Tried again with the next batch, if it's still the same sermon.
+      if (!sent && latest.current.currentId === sermonId) tracker.restore(segments);
+    });
+  }, []);
+  const reportCurrent = useCallback(
+    (flush: boolean) => {
+      const { currentId: sermonId, sermon } = latest.current;
+      if (sermonId && sermon) report(sermonId, durationOf(sermon), flush);
+    },
+    [report]
+  );
+
+  // A new sermon starts a fresh record; the one before is sent first.
+  useEffect(() => {
+    if (!currentId) return;
+    const sermonId = currentId;
+    const tracker = listened.current;
+    return () => {
+      tracker.stop();
+      // Effects' clean-ups run before any of them updates latest, so it's still this sermon's.
+      report(sermonId, latest.current.sermon ? durationOf(latest.current.sermon) : 0, true);
+      tracker.reset();
+    };
+  }, [currentId, report]);
+
+  // Every 30 seconds while playing, and at once on pause.
+  useEffect(() => {
+    if (!currentId || !isSignedIn) return;
+    if (!isPlaying) {
+      listened.current.stop();
+      reportCurrent(true);
+      return;
+    }
+    const interval = setInterval(() => reportCurrent(false), REPORT_EVERY_MS);
+    return () => clearInterval(interval);
+  }, [currentId, isPlaying, isSignedIn, reportCurrent]);
+
+  // Leaving the page (closing the tab, going to another site) or putting it in the background, where it may never
+  // come back: sent now. keepalive lets it finish after the page has gone. Audio still playing in a background tab
+  // carries on being recorded.
+  useEffect(() => {
+    const leaving = () => {
+      listened.current.stop();
+      reportCurrent(true);
+    };
+    const hidden = () => {
+      if (document.visibilityState === "hidden") reportCurrent(true);
+    };
+    window.addEventListener("pagehide", leaving);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("pagehide", leaving);
+      document.removeEventListener("visibilitychange", hidden);
+    };
+  }, [reportCurrent]);
+
   if (!current || !src) return null;
 
   return (
@@ -153,8 +225,20 @@ export default function PlaybackEngine() {
         // Starting partway (Continue listening, a resumed position, a refreshed address): go to the position.
         if (Math.abs(element.currentTime - positionSeconds) > SEEK_TOLERANCE_SECONDS) element.currentTime = positionSeconds;
       }}
-      onTimeUpdate={(event) => dispatch(progressTo(event.currentTarget.currentTime))}
-      onEnded={() => dispatch(finished())}
+      onTimeUpdate={(event) => {
+        const element = event.currentTarget;
+        dispatch(progressTo(element.currentTime));
+        if (!element.paused && !element.seeking) listened.current.observe(element.currentTime);
+      }}
+      // A jump or a pause ends the stretch being heard; the next timeupdate while playing starts another. (A stall
+      // doesn't: the position waits where it is, so the stretch carries on from there.)
+      onSeeking={() => listened.current.stop()}
+      onPause={() => listened.current.stop()}
+      onEnded={() => {
+        listened.current.stop();
+        reportCurrent(true);
+        dispatch(finished());
+      }}
       onError={handleAudioError}
     />
   );

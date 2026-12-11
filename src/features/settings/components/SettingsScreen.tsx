@@ -8,6 +8,7 @@ import { useSignOutEverywhereMutation, useSignOutMutation } from "@/features/aut
 import SignInGate from "@/features/auth/components/account-prompt/SignInGate";
 import { useSession } from "@/features/auth/hooks/useSession";
 import { useClearHistoryMutation } from "@/features/library/api/libraryApi";
+import { supportMailto } from "@/lib/contact";
 import { ROUTES } from "@/lib/routes";
 import { useAppDispatch } from "@/lib/store";
 import { clearUserData } from "@/lib/store/clearUserData";
@@ -53,7 +54,7 @@ export default function SettingsScreen() {
             <Group title="Account and about">
               {isSignedIn && <ListRow label="Change password" href={ROUTES.changePassword} />}
               <ListRow label="About and standards" href={ROUTES.about} />
-              <ListRow label="Report an issue" href={ROUTES.report} />
+              <ListRow label="Report an issue" href={supportMailto("Report an issue")} />
               <ListRow label="Privacy notice and Terms" href={ROUTES.privacy} />
             </Group>
 

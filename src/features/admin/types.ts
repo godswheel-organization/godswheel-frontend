@@ -146,7 +146,8 @@ export interface AdminOverview {
   attention: {
     noCategory: { count: number; examples: string[] };
     placeholderDescriptions: { count: number };
-    openReports: { count: number; oldestAt: string | null };
+    // Reports from listeners that no admin has looked at yet.
+    pendingReports: { count: number; oldestAt: string | null };
   };
   recentlyPublished: AdminSermon[];
 }
@@ -223,17 +224,36 @@ export type ListenerAction = "resend_verification" | "sign_out_everywhere" | "de
 
 // ---- Reports ----
 
-export type ReportStatus = "open" | "resolved" | "dismissed";
+// A report starts pending; an admin can move it to any other status, and back.
+export type ReportStatus = "pending" | "under_review" | "resolved" | "dismissed";
 
-// Reports with the same sermon and reason, grouped: "2 listeners" rather than two cards.
-export interface ReportGroup {
+// One listener's report about one sermon (GET /admin/sermon-reports).
+export interface SermonReport {
   id: string;
-  reason: ReportReason;
   status: ReportStatus;
-  sermon: { id: string; title: string; speakerName: string | null; durationSeconds: number | null } | null;
-  reports: { id: string; details: string; email: string | null; createdAt: string }[];
-  firstAt: string;
-  lastAt: string;
+  // The listener app puts the reason first in the description ("Wrong information: …"); null when it doesn't lead
+  // with one, and then details is the whole description.
+  reason: ReportReason | null;
+  details: string;
+  createdAt: string;
+  updatedAt: string;
+  sermon: { id: string; title: string; slug: string | null } | null;
+  reporter: { id: string; name: string | null; email: string | null } | null;
+}
+
+export interface ReportPage {
+  items: SermonReport[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface ReportFilter {
+  status?: ReportStatus;
+  sermonId?: string;
+  page?: number;
+  pageSize?: number;
 }
 
 // ---- History ----

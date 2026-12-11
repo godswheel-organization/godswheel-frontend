@@ -8,19 +8,15 @@ const errorsOf = (values: unknown) => {
 
 describe("reportSchema", () => {
   it("needs a reason", () => {
-    expect(errorsOf({ details: "", email: "" })).toEqual({ reason: "Choose what the issue is" });
+    expect(errorsOf({ details: "" })).toEqual({ reason: "Choose what the issue is" });
   });
 
-  it("lets a named reason go without details or email", () => {
-    expect(errorsOf({ reason: "wrong_information", details: "   ", email: "" })).toEqual({});
+  it("lets a named reason go without details", () => {
+    expect(errorsOf({ reason: "wrong_information", details: "   " })).toEqual({});
   });
 
   it("asks for details when the reason is Other", () => {
-    expect(errorsOf({ reason: "other", details: "  ", email: "" })).toEqual({ details: "Tell us what's wrong" });
-    expect(errorsOf({ reason: "other", details: "Audio cuts out at 12:00", email: "" })).toEqual({});
-  });
-
-  it("checks the email only when one is given", () => {
-    expect(errorsOf({ reason: "rights_concern", details: "", email: "not-an-email" })).toEqual({ email: "Enter a valid email address" });
+    expect(errorsOf({ reason: "other", details: "  " })).toEqual({ details: "Tell us what's wrong" });
+    expect(errorsOf({ reason: "other", details: "Audio cuts out at 12:00" })).toEqual({});
   });
 });

@@ -14,8 +14,9 @@ import { ADMIN_NAV, isAdminNavActive } from "./adminNav";
 // The same on the desktop's fixed sidebar and in the phone's menu drawer.
 export default function AdminSidebar({ admin, onNavigate }: { admin: AdminUser; onNavigate?: () => void }) {
   const pathname = usePathname();
-  const { data: reports } = useGetReportsQuery("open");
-  const openReports = reports?.counts.open ?? 0;
+  // Reports no one has looked at yet (one item asked for: only the total is needed).
+  const { data: pending } = useGetReportsQuery({ status: "pending", pageSize: 1 });
+  const openReports = pending?.total ?? 0;
 
   return (
     <div className="flex min-h-full flex-col gap-7 px-4 py-6">
@@ -48,7 +49,7 @@ export default function AdminSidebar({ admin, onNavigate }: { admin: AdminUser; 
                       {badge !== null && (
                         <span className="ml-auto flex h-5.5 min-w-5.5 items-center justify-center rounded-full bg-brand-500 px-1.5 text-xs font-bold text-white">
                           {badge}
-                          <span className="sr-only"> open</span>
+                          <span className="sr-only"> pending</span>
                         </span>
                       )}
                     </Link>

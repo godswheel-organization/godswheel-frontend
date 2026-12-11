@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it } from "vitest";
-import type { AdminSermon, AdminSermonInput, ReportGroup } from "@/features/admin/types";
+import type { AdminSermon, AdminSermonInput } from "@/features/admin/types";
 import { DEMO_ADMIN } from "../../demoAccount";
 import { records } from "../../records";
 import { handleMockRequest, type IncomingMockRequest } from "../../router";
@@ -241,7 +241,7 @@ describe("admin curation", () => {
   });
 });
 
-describe("admin users and reports", () => {
+describe("admin users", () => {
   beforeEach(signIn);
 
   it("lists listeners with their status, and acts on an account", async () => {
@@ -268,17 +268,5 @@ describe("admin users and reports", () => {
   it("never shows a listener's notes or what they listened to", async () => {
     const users = (await call("GET", "/admin/users")).data as { data: Record<string, unknown>[] };
     for (const user of users.data) expect(Object.keys(user).sort()).toEqual(["deviceCount", "email", "fullName", "id", "joinedAt", "lastActiveAt", "savedCount", "status"]);
-  });
-
-  it("groups reports about the same sermon and reason, and resolves the group", async () => {
-    const open = (await call("GET", "/admin/reports?status=open")).data as { data: ReportGroup[]; meta: { counts: Record<string, number> } };
-    const hope = open.data.find((g) => g.sermon?.id === "s2")!;
-    expect(hope.reports).toHaveLength(2);
-    expect(open.meta.counts.open).toBe(open.data.length);
-
-    await call("POST", "/admin/reports/status", { body: { reportIds: hope.reports.map((r) => r.id), status: "resolved" } });
-    const resolved = (await call("GET", "/admin/reports?status=resolved")).data as { data: ReportGroup[] };
-    expect(resolved.data.map((g) => g.sermon?.id)).toEqual(["s2"]);
-    expect(((await call("GET", "/admin/overview")).data as { data: { attention: { openReports: { count: number } } } }).data.attention.openReports.count).toBe(open.data.length - 1);
   });
 });

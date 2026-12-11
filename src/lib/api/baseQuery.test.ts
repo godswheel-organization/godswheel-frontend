@@ -20,6 +20,7 @@ describe("isLiveEndpoint", () => {
     expect(isLiveEndpoint("/sermons/fdbd9048-cdfc-30a9-486e-d542d8cfdfc4")).toBe(true);
     expect(isLiveEndpoint({ url: "/sermons/abc/progress", method: "PUT" })).toBe(true);
     expect(isLiveEndpoint({ url: "/sermons/abc/bookmark", method: "DELETE" })).toBe(true);
+    expect(isLiveEndpoint({ url: "/sermons/abc/reports", method: "POST" })).toBe(true);
     expect(isLiveEndpoint("/sermons/abc/comments")).toBe(false);
     expect(isLiveEndpoint({ url: "/sermons/abc", method: "DELETE" })).toBe(false);
     expect(isLiveEndpoint("/history")).toBe(false);

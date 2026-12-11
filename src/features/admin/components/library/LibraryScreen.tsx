@@ -34,7 +34,7 @@ export default function LibraryScreen() {
   return (
     <>
       <PageHeader
-        title="Categories & speakers"
+        title="Categories & Speakers"
         subtitle={
           ADMIN_FEATURES.categoryOrder
             ? "How sermons are grouped and who preached them. The order here is the order of the chips in the app."

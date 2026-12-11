@@ -1,4 +1,5 @@
 import { Cross } from "lucide-react";
+import { supportMailto } from "@/lib/contact";
 import { ROUTES } from "@/lib/routes";
 import PageHeader from "@/shared/layouts/PageHeader";
 import Container from "@/shared/ui/container/Container";
@@ -35,7 +36,7 @@ export default function AboutScreen() {
         </div>
 
         <ul className="mt-10">
-          <ListRow label="Contact us" href={ROUTES.report} />
+          <ListRow label="Contact us" href={supportMailto("Contact us")} />
           <ListRow label="Privacy notice and Terms" href={ROUTES.privacy} />
         </ul>
       </div>

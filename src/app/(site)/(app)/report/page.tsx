@@ -5,7 +5,7 @@ import { pageMetadata } from "@/lib/seo/metadata";
 
 export const metadata: Metadata = pageMetadata({ title: "Report an issue", noIndex: true });
 
-// /report?sermon=<id> reports that sermon; plain /report is a general report or message.
+// /report?sermon=<id> reports that sermon; plain /report points to the team's email.
 export default async function ReportPage({ searchParams }: PageProps<"/report">) {
   const { sermon: sermonId } = await searchParams;
   const sermon = typeof sermonId === "string" ? await getSermon(sermonId) : null;
