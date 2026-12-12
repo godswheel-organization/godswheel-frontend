@@ -56,16 +56,16 @@ export default function VerseCard() {
   const verse: ShownVerse | null = day === null || !settled ? null : (planned ?? { ...verseOfTheDay(day), translation: "KJV" });
 
   return (
-    <figure className="rounded-2xl bg-linear-to-br from-brand-500 to-brand-400 p-5 text-on-brand max-md:p-4 shadow-[0_12px_32px_-12px_var(--color-brand-500)]">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] opacity-70">Verse of the day</p>
+    <figure className="rounded-xl bg-linear-to-br from-brand-500 to-brand-400 px-3.5 py-3 text-on-brand shadow-[0_8px_24px_-14px_var(--color-brand-500)]">
+      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] opacity-70">Verse of the day</p>
       {verse ? (
         // A new day remounts it, so the new verse writes itself out from the start.
         <WrittenVerse key={verse.reference} verse={verse} />
       ) : (
-        <div aria-hidden className="mt-3 flex flex-col gap-2">
-          <span className="h-3.5 w-full rounded-full bg-on-brand/10" />
-          <span className="h-3.5 w-11/12 rounded-full bg-on-brand/10" />
-          <span className="h-3.5 w-2/3 rounded-full bg-on-brand/10" />
+        <div aria-hidden className="mt-2 flex flex-col gap-1.5">
+          <span className="h-3 w-full rounded-full bg-on-brand/10" />
+          <span className="h-3 w-11/12 rounded-full bg-on-brand/10" />
+          <span className="h-3 w-2/3 rounded-full bg-on-brand/10" />
         </div>
       )}
     </figure>
@@ -129,7 +129,7 @@ function WrittenVerse({ verse }: { verse: ShownVerse }) {
 
   return (
     <>
-      <blockquote className="mt-3 font-serif text-base font-medium italic leading-snug">
+      <blockquote className="mt-1.5 font-serif text-[13px] font-medium italic leading-[1.45]">
         {/* Screen readers get the verse once, whole, rather than letter by letter. */}
         <span className="sr-only">{text}</span>
         {/* The full verse, unseen, holds the card at its final size so it doesn't grow line by line. */}
@@ -146,7 +146,7 @@ function WrittenVerse({ verse }: { verse: ShownVerse }) {
         </span>
       </blockquote>
       <figcaption
-        className={cn("mt-3 text-sm font-medium transition-opacity duration-700", done && !erasing ? "opacity-80" : "opacity-0")}
+        className={cn("mt-1.5 text-xs font-medium transition-opacity duration-700", done && !erasing ? "opacity-80" : "opacity-0")}
       >
         {/* Opens the verse in its chapter, in the in-app Bible. */}
         <Link href={chapterHref} className="underline-offset-4 hover:underline">
