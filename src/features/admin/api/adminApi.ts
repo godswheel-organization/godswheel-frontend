@@ -851,10 +851,12 @@ export const adminApi = createApi({
           url: "/admin/sermons/uploads",
           method: "POST",
           body: {
-            metadata: { language: input.language, speaker: input.speakerId, categories: input.categoryIds },
+            // Categories belong to the sermon itself; only the language and speaker are shared metadata.
+            metadata: { language: input.language, speaker: input.speakerId },
             sermon: {
               title: input.title,
               description: input.description,
+              categories: input.categoryIds,
               ...(input.source && { source: input.source }),
               publication: input.status,
               ...(input.status === "scheduled" && input.publishedAt && utcSchedule(input.publishedAt)),
@@ -1002,6 +1004,20 @@ export const adminApi = createApi({
     createCategory: builder.mutation<AdminCategory, CategoryInput>({
       query: (body) => ({ url: "/admin/categories", method: "POST", body }),
       transformResponse: ({ data }: { data: ApiCategory }) => toCategory(data),
+      // Into the list at once, so every category picker on the page can name it (one added in a bulk upload's file can
+      // be copied to the others) while the list reloads with the counts.
+      async onQueryStarted(_input, { dispatch, queryFulfilled }) {
+        try {
+          const { data: category } = await queryFulfilled;
+          dispatch(
+            adminApi.util.updateQueryData("getAdminCategories", undefined, (categories) => {
+              if (!categories.some((other) => other.id === category.id)) categories.push(category);
+            })
+          );
+        } catch {
+          // Refused: nothing to add.
+        }
+      },
       invalidatesTags: [...CHANGED],
     }),
     updateCategory: builder.mutation<AdminCategory, { id: string; input: CategoryInput }>({

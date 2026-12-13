@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Check, ChevronDown, Plus, Search } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
-import { plural } from "../../lib/format";
+import { fold, plural } from "../../lib/format";
 import type { AdminSpeaker } from "../../types";
 import SpeakerDialog from "../library/SpeakerDialog";
 import { inputBase, invalidInput } from "../ui/styles";
@@ -24,9 +24,6 @@ interface SpeakerPickerProps {
   // Opens the list in the flow, pushing what's below down: for a short dialog, which would cut a floating list off.
   inline?: boolean;
 }
-
-// Folds case and accents, so "beni" finds "Béni".
-const fold = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
 // A speaker, found by typing part of the name: the list runs to dozens of names, too many to scroll a select for.
 // A combobox in the WAI-ARIA pattern: focus stays in the box, the arrow keys move through the list, Enter picks.

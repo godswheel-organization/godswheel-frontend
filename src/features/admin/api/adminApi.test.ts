@@ -303,10 +303,11 @@ describe("adminApi against the live API", () => {
         .unwrap();
       expect(result).toEqual({ uploadId: "u-1" });
       expect(sent.declared).toEqual({
-        metadata: { language: "English", speaker: "s-1", categories: ["c-1"] },
+        metadata: { language: "English", speaker: "s-1" },
         sermon: {
           title: "The Lord Is My Shepherd",
           description: "On Psalm 23.",
+          categories: ["c-1"],
           publication: "scheduled",
           scheduled_date: "2026-12-25",
           scheduled_time: "04:00 PM",

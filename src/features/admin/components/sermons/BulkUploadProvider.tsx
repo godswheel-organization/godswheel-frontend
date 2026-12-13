@@ -19,9 +19,11 @@ export interface Row {
   title: string;
   // undefined while it's being read from the file.
   duration?: number | null;
-  // Each sermon's own: no two recordings share a description or passage.
+  // Each sermon's own: no two recordings share a description or passage, and each is filed under its own categories
+  // (the first is the main one).
   description: string;
   scriptures: AdminScripture[];
+  categoryIds: string[];
   state: "waiting" | "saving" | "done" | "failed";
   // While saving: how much of the recording has gone up, 0 to 1.
   progress?: number;
@@ -31,19 +33,21 @@ export interface Row {
   error?: string;
 }
 
-export type RowProblems = Partial<Record<"title" | "description" | "scriptures" | "duration", string>>;
+export type RowProblems = Partial<Record<"title" | "description" | "scriptures" | "categoryIds" | "duration", string>>;
 
-// What every file in the batch gets: a batch is usually one speaker or one series.
+// What the admin can change on one file.
+export type RowChange = Partial<Pick<Row, "title" | "description" | "scriptures" | "categoryIds">>;
+
+// What every file in the batch gets: a batch is usually one speaker.
 export interface Shared {
   speakerId: string | null;
-  categoryIds: string[];
   language: string;
   source: string;
 }
 
-export type SharedProblems = Partial<Record<"speakerId" | "categoryIds", string>>;
+export type SharedProblems = Partial<Record<"speakerId", string>>;
 
-const NO_SHARED: Shared = { speakerId: null, categoryIds: [], language: "English", source: "" };
+const NO_SHARED: Shared = { speakerId: null, language: "English", source: "" };
 
 // Everything but the source is required, as in the single upload.
 function rowProblems(row: Row): RowProblems | undefined {
@@ -52,6 +56,7 @@ function rowProblems(row: Row): RowProblems | undefined {
   if (!title) problems.title = "Give it a title.";
   else if (title.length > TITLE_MAX) problems.title = `Keep the title under ${TITLE_MAX} characters.`;
   if (!row.description.trim()) problems.description = "Write a description.";
+  if (row.categoryIds.length === 0) problems.categoryIds = "Choose at least one category.";
   if (row.scriptures.length === 0) problems.scriptures = "Add at least one passage.";
   if (row.duration === null) problems.duration = UNKNOWN_LENGTH;
   return Object.keys(problems).length ? problems : undefined;
@@ -60,7 +65,6 @@ function rowProblems(row: Row): RowProblems | undefined {
 function sharedProblems(shared: Shared): SharedProblems {
   const problems: SharedProblems = {};
   if (!shared.speakerId) problems.speakerId = "Choose the speaker.";
-  if (shared.categoryIds.length === 0) problems.categoryIds = "Choose at least one category.";
   return problems;
 }
 
@@ -91,7 +95,7 @@ interface BulkUploadValue {
   // Closes and forgets the batch. Not while it's uploading.
   discard: () => void;
   addFiles: (files: File[]) => void;
-  changeRow: (id: string, change: Partial<Pick<Row, "title" | "description" | "scriptures">>) => void;
+  changeRow: (id: string, change: RowChange) => void;
   removeRow: (id: string) => void;
   changeShared: (change: Partial<Shared>) => void;
   start: () => Promise<void>;
@@ -145,7 +149,17 @@ export default function BulkUploadProvider({ children }: { children: ReactNode }
       if (repeated) toast(`Skipped ${plural(repeated, "file")} already in the list`);
       if (fresh.length === 0) return;
 
-      const added: Row[] = fresh.map((file) => ({ id: crypto.randomUUID(), file, title: titleFromFileName(file.name), description: "", scriptures: [], state: "waiting" }));
+      // Files added later start with the last file's categories, since a batch is often one series. Each can be changed.
+      const lastCategories = rowsRef.current.findLast(isPending)?.categoryIds ?? [];
+      const added: Row[] = fresh.map((file) => ({
+        id: crypto.randomUUID(),
+        file,
+        title: titleFromFileName(file.name),
+        description: "",
+        scriptures: [],
+        categoryIds: lastCategories,
+        state: "waiting",
+      }));
       setRows((current) => [...current, ...added]);
       // Lengths are read straight away, so they show before anything is created.
       for (const row of added) void readAudioDuration(row.file).then((duration) => update(row.id, { duration }));
@@ -154,7 +168,7 @@ export default function BulkUploadProvider({ children }: { children: ReactNode }
   );
 
   const changeRow = useCallback(
-    (id: string, change: Partial<Pick<Row, "title" | "description" | "scriptures">>) =>
+    (id: string, change: RowChange) =>
       setRows((current) =>
         current.map((row) => {
           if (row.id !== id) return row;
@@ -208,7 +222,7 @@ export default function BulkUploadProvider({ children }: { children: ReactNode }
           input: {
             title: row.title.trim(),
             speakerId: shared.speakerId,
-            categoryIds: shared.categoryIds,
+            categoryIds: row.categoryIds,
             durationSeconds: duration,
             thumbnailUrl: null,
             description: row.description.trim(),

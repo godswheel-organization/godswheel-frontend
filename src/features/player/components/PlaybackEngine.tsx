@@ -56,7 +56,10 @@ export default function PlaybackEngine() {
 
   // The audio address. A failure (no audio, storage down) leaves nothing to play.
   const audio = useGetSermonAudioQuery(currentId ?? "", { skip: !isRealSermon });
-  const src = isRealSermon ? audio.data?.url : undefined;
+  // currentData, not data: data keeps the previous sermon's address while the new one loads, so the <audio> would
+  // carry on with the last sermon (and its progress be taken for this one's). currentData is only ever this sermon's;
+  // a refetch of an expired address keeps it, so playback isn't cut.
+  const src = isRealSermon ? audio.currentData?.url : undefined;
   useEffect(() => {
     if (audio.isError) {
       dispatch(pause());
