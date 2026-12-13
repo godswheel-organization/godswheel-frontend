@@ -16,12 +16,13 @@ import SpeakerPicker from "../sermon-editor/SpeakerPicker";
 import Dialog from "../ui/Dialog";
 import { describedBy, Field, Input, Select, TextArea } from "../ui/fields";
 import { iconButton, primaryButton, secondaryButton } from "../ui/styles";
-import { DESCRIPTION_MAX, isPending, TITLE_MAX, useBulkUpload, type Row } from "./BulkUploadProvider";
+import type { AdminCategory } from "../../types";
+import { DESCRIPTION_MAX, isPending, TITLE_MAX, useBulkUpload, type Row, type RowChange } from "./BulkUploadProvider";
 
 // The bulk upload's dialog: the batch itself lives in BulkUploadProvider, so it can be minimized to a corner panel
 // (BulkUploadTray) while it uploads, and opened again to watch each file.
-// Each recording becomes a draft: the speaker, categories, language and source are chosen once for the whole batch;
-// each file gets its own title (from its file name, editable), description and passages. Artwork comes afterwards.
+// Each recording becomes a draft: the speaker, language and source are chosen once for the whole batch; each file gets
+// its own title (from its file name, editable), description, categories and passages. Artwork comes afterwards.
 export default function BulkUploadDialog() {
   const { view, rows, shared, sharedErrors, running, finished, minimize, discard, addFiles, changeRow, removeRow, changeShared, start } = useBulkUpload();
   const open = view === "open";
@@ -59,6 +60,10 @@ export default function BulkUploadDialog() {
   };
 
   const canEdit = !running && pending.length > 0;
+  // Copies one file's categories to every file still to go, for a batch from one series.
+  const applyCategoriesToAll = (categoryIds: string[]) => {
+    for (const row of pending) if (row.categoryIds.join() !== categoryIds.join()) changeRow(row.id, { categoryIds });
+  };
 
   return (
     <Dialog
@@ -73,7 +78,7 @@ export default function BulkUploadDialog() {
         )
       }
       title="Bulk upload"
-      description="Each recording becomes a draft. Choose the speaker and categories once for the whole batch, then give each file its title, description and passage. Artwork comes before publishing."
+      description="Each recording becomes a draft. Choose the speaker once for the whole batch, then give each file its title, description, categories and passage. Artwork comes before publishing."
       footer={
         finished ? (
           <>
@@ -172,13 +177,6 @@ export default function BulkUploadDialog() {
                 </Select>
               </Field>
             </div>
-            <CategoryPicker
-              value={shared.categoryIds}
-              categories={categories}
-              loading={categoriesLoading}
-              error={sharedErrors.categoryIds}
-              onChange={(categoryIds) => changeShared({ categoryIds })}
-            />
             <Field id="bulk-source" label="Source (optional)">
               <Input
                 id="bulk-source"
@@ -194,7 +192,9 @@ export default function BulkUploadDialog() {
           <div className="flex flex-col gap-2">
             <p className="text-sm font-semibold text-foreground">
               {plural(rows.length, "file")}
-              {!finished && !running && <span className="font-normal text-muted"> · each needs its own description and passage; titles come from the file names</span>}
+              {!finished && !running && (
+                <span className="font-normal text-muted"> · each needs its own description, categories and passage; titles come from the file names</span>
+              )}
             </p>
             <ul className="flex flex-col divide-y divide-border rounded-xl border border-border" aria-live="polite">
               {rows.map((row) => (
@@ -202,6 +202,13 @@ export default function BulkUploadDialog() {
                   key={row.id}
                   row={row}
                   editable={!running && isPending(row)}
+                  categories={categories}
+                  categoriesLoading={categoriesLoading}
+                  onUseCategoriesForAll={
+                    pending.length > 1 && row.categoryIds.length > 0 && pending.some((other) => other.categoryIds.join() !== row.categoryIds.join())
+                      ? () => applyCategoriesToAll(row.categoryIds)
+                      : undefined
+                  }
                   onChange={(change) => changeRow(row.id, change)}
                   onRemove={() => removeRow(row.id)}
                 />
@@ -219,7 +226,24 @@ export default function BulkUploadDialog() {
   );
 }
 
-function FileRow({ row, editable, onChange, onRemove }: { row: Row; editable: boolean; onChange: (change: Partial<Pick<Row, "title" | "description" | "scriptures">>) => void; onRemove: () => void }) {
+function FileRow({
+  row,
+  editable,
+  categories,
+  categoriesLoading,
+  onUseCategoriesForAll,
+  onChange,
+  onRemove,
+}: {
+  row: Row;
+  editable: boolean;
+  categories: AdminCategory[];
+  categoriesLoading: boolean;
+  // Offered when the other files' categories differ from this one's.
+  onUseCategoriesForAll?: () => void;
+  onChange: (change: RowChange) => void;
+  onRemove: () => void;
+}) {
   const { problems } = row;
   const id = (part: string) => `file-${row.id}-${part}`;
   return (
@@ -277,6 +301,25 @@ function FileRow({ row, editable, onChange, onRemove }: { row: Row; editable: bo
                 aria-describedby={describedBy(id("description"), problems?.description)}
               />
             </Field>
+            <div className="flex flex-col gap-1.5">
+              <CategoryPicker
+                id={id("categories")}
+                value={row.categoryIds}
+                categories={categories}
+                loading={categoriesLoading}
+                error={problems?.categoryIds}
+                onChange={(categoryIds) => onChange({ categoryIds })}
+              />
+              {onUseCategoriesForAll && (
+                <button
+                  type="button"
+                  className="self-start text-sm font-medium text-brand-600 underline-offset-4 hover:underline"
+                  onClick={onUseCategoriesForAll}
+                >
+                  Use these categories for every file
+                </button>
+              )}
+            </div>
             <ScripturePicker idPrefix={id("scripture")} compact value={row.scriptures} error={problems?.scriptures} onChange={(scriptures) => onChange({ scriptures })} />
           </div>
         )}
