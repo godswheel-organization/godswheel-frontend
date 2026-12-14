@@ -7,9 +7,11 @@ import Container from "@/shared/ui/container/Container";
 import Reveal from "@/shared/ui/reveal/Reveal";
 import SectionHeading from "@/shared/ui/section-heading/SectionHeading";
 import { SECTION_IDS, TOPICS_COPY } from "../content";
+import CategoryGridToggle from "./CategoryGridToggle";
 
 // The landing page's categories, from the API's live list (rendered on the server, so they're in the HTML for
-// search engines). If the API can't be reached, a single link to the full directory stands in.
+// search engines). A few rows show at first (four on phones, two on desktop) with "See more" for the rest. If the API
+// can't be reached, a single link to the full directory stands in.
 export default async function TopicGrid() {
   const categories = await getCategories();
 
@@ -21,12 +23,14 @@ export default async function TopicGrid() {
         </Reveal>
 
         {categories.length > 0 ? (
-          <ul className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-            {categories.map((category, index) => {
+          <CategoryGridToggle
+            className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+            items={categories.map((category, index) => {
               const { icon: Icon } = categoryStyle(category.slug);
-              return (
-                <li key={category.slug}>
-                  {/* In a quick cascade; the hover lift is on the link, so Reveal's transition doesn't hold it. */}
+              return {
+                key: category.slug,
+                content: (
+                  // In a quick cascade; the hover lift is on the link, so Reveal's transition doesn't hold it.
                   <Reveal delayMs={Math.min(index, 9) * 55} className="h-full">
                     <Link
                       href={ROUTES.sermonsByCategory(category.slug)}
@@ -38,10 +42,10 @@ export default async function TopicGrid() {
                       <span className="text-[0.9375rem] font-medium text-foreground sm:text-base">{category.name}</span>
                     </Link>
                   </Reveal>
-                </li>
-              );
+                ),
+              };
             })}
-          </ul>
+          />
         ) : (
           <Link
             href={ROUTES.sermons}
