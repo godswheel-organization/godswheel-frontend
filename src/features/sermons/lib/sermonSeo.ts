@@ -43,7 +43,7 @@ export function sermonJsonLd(sermon: Sermon): Record<string, unknown>[] {
       // Only a public address: the API says audioUrl will become a storage key, played through presigned links.
       ...(/^https?:\/\//.test(sermon.audioUrl ?? "") && { contentUrl: sermon.audioUrl, encodingFormat: "audio/mpeg" }),
       isPartOf: { "@type": "WebSite", name: SITE_NAME, url: SITE_URL },
-      ...(sermon.source && { copyrightHolder: { "@type": "Organization", name: sermon.source.name } }),
+      ...(sermon.source && { copyrightHolder: { "@type": "Organization", name: sermon.source } }),
     },
     {
       "@context": "https://schema.org",

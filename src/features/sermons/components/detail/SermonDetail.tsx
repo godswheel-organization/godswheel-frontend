@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Landmark } from "lucide-react";
 import PassageChips from "@/features/bible/components/PassageChips";
 import SaveSermonButton from "@/features/library/components/SaveSermonButton";
 import SermonNoteCard from "@/features/notes/components/SermonNoteCard";
@@ -82,13 +83,21 @@ export default function SermonDetail({ sermon }: SermonDetailProps) {
             ))}
           </ChipRow>
 
+          {/* The ministry or church it comes from. */}
           {sermon.source && (
-            <section aria-labelledby="source-title" className="mt-8 rounded-2xl border border-border bg-surface p-5">
-              <h2 id="source-title" className="text-base font-semibold text-foreground">
-                Source and rights
-              </h2>
-              <p className="mt-3 text-sm text-foreground">{sermon.source.name}</p>
-              <p className="mt-1 text-sm leading-relaxed text-muted">{sermon.source.rights}</p>
+            <section aria-labelledby="source-title" className="mt-6 flex items-start gap-3">
+              <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border bg-surface text-muted">
+                <Landmark className="size-4" />
+              </span>
+              <div className="min-w-0">
+                <h2 id="source-title" className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
+                  Source
+                </h2>
+                {/* Two lines at most; the whole name on hover. */}
+                <p title={sermon.source} className="mt-0.5 line-clamp-2 break-words text-sm text-foreground">
+                  {sermon.source}
+                </p>
+              </div>
             </section>
           )}
 
