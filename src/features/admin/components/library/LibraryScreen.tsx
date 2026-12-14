@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, Plus } from "lucide-react";
 import toast from "react-hot-toast";
@@ -20,6 +20,7 @@ import { Card, CardHeader } from "../ui/Card";
 import Dialog from "../ui/Dialog";
 import { Field, Select } from "../ui/fields";
 import PageHeader from "../ui/PageHeader";
+import Pagination from "../ui/Pagination";
 import { adminErrorMessage, ErrorPanel, FormError, RowSkeletons } from "../ui/states";
 import { iconButton, primaryButton, secondaryButton, smallButton } from "../ui/styles";
 import CategoryDialog from "./CategoryDialog";
@@ -45,6 +46,66 @@ export default function LibraryScreen() {
   );
 }
 
+// Rows per page in each card.
+const PAGE_SIZE = 10;
+
+// One page of an already-loaded list (both lists come whole, since the pickers and the merge need all of them). If
+// the list shrinks under the current page, it falls back to the last page there is.
+//
+// follow(id) keeps the page on one item, for one just added or renamed: it goes on the end of the list at first, then
+// moves to its place in the API's order when the list reloads, possibly onto another page. Its row is briefly
+// highlighted and scrolled into view. Choosing a page by hand stops the following.
+function usePage<T extends { id: string }>(items: T[] | undefined) {
+  const [wanted, setWanted] = useState(1);
+  const [followId, setFollowId] = useState<string | null>(null);
+  const [flashId, setFlashId] = useState<string | null>(null);
+
+  const total = items?.length ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const followed = followId && items ? items.findIndex((item) => item.id === followId) : -1;
+  const page = followed >= 0 ? Math.floor(followed / PAGE_SIZE) + 1 : Math.min(wanted, totalPages);
+  // Remember the followed item's page, so if it's then deleted the card stays there instead of jumping back.
+  if (followed >= 0 && wanted !== page) setWanted(page);
+  const offset = (page - 1) * PAGE_SIZE;
+  const rows = items?.slice(offset, offset + PAGE_SIZE) ?? [];
+
+  // The highlight fades after a moment.
+  useEffect(() => {
+    if (!flashId) return;
+    const timer = setTimeout(() => setFlashId(null), 2500);
+    return () => clearTimeout(timer);
+  }, [flashId]);
+
+  // Bring the highlighted row on screen once it's on this page (the list may still be reloading when it's saved).
+  const flashShown = flashId !== null && rows.some((row) => row.id === flashId);
+  useEffect(() => {
+    if (flashShown) document.querySelector(`[data-row="${flashId}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [flashShown, flashId]);
+
+  return {
+    page,
+    offset,
+    total,
+    totalPages,
+    rows,
+    setPage: (next: number) => {
+      setFollowId(null);
+      setWanted(next);
+    },
+    follow: (id: string) => {
+      setFollowId(id);
+      setFlashId(id);
+    },
+    flashing: (id: string) => id === flashId,
+  };
+}
+
+// The footer, only when there's more than one page.
+function PageFooter({ paging }: { paging: Pick<ReturnType<typeof usePage>, "page" | "total" | "totalPages" | "setPage"> }) {
+  if (paging.totalPages <= 1) return null;
+  return <Pagination page={paging.page} pageSize={PAGE_SIZE} total={paging.total} totalPages={paging.totalPages} onPage={paging.setPage} />;
+}
+
 // ---- Categories ----
 
 function CategoriesCard() {
@@ -52,11 +113,14 @@ function CategoriesCard() {
   const { data: overview } = useGetOverviewQuery();
   const [reorder] = useReorderCategoriesMutation();
   const [editing, setEditing] = useState<AdminCategory | "new" | null>(null);
+  const paging = usePage(categories);
 
+  // index is in the whole list. Moving past the top or bottom of the page follows the category onto the next one.
   const move = (index: number, step: -1 | 1) => {
     if (!categories) return;
     const ids = categories.map((c) => c.id);
     [ids[index], ids[index + step]] = [ids[index + step], ids[index]];
+    paging.setPage(Math.floor((index + step) / PAGE_SIZE) + 1);
     reorder(ids)
       .unwrap()
       .catch((failure) => toast.error(adminErrorMessage(failure, "Couldn't save the new order.")));
@@ -96,39 +160,55 @@ function CategoriesCard() {
       ) : isLoading || !categories ? (
         <RowSkeletons rows={6} />
       ) : (
-        <ol>
-          {categories.map((category, index) => (
-            <li key={category.id} className="flex items-center gap-3 border-b border-border px-4 py-3 last:border-b-0 sm:px-6">
-              {ADMIN_FEATURES.categoryOrder && (
-              <div className="flex flex-col">
-                <button type="button" className={cn(iconButton, "size-7")} disabled={index === 0} onClick={() => move(index, -1)} aria-label={`Move ${category.name} up`}>
-                  <ArrowUp className="size-4" aria-hidden />
+        <ol start={paging.offset + 1}>
+          {paging.rows.map((category, row) => {
+            const index = paging.offset + row;
+            return (
+              <li
+                key={category.id}
+                data-row={category.id}
+                className={cn(
+                  "flex items-center gap-3 border-b border-border px-4 py-3 transition-colors duration-700 last:border-b-0 sm:px-6",
+                  paging.flashing(category.id) && "bg-brand-500/10"
+                )}
+              >
+                {ADMIN_FEATURES.categoryOrder && (
+                <div className="flex flex-col">
+                  <button type="button" className={cn(iconButton, "size-7")} disabled={index === 0} onClick={() => move(index, -1)} aria-label={`Move ${category.name} up`}>
+                    <ArrowUp className="size-4" aria-hidden />
+                  </button>
+                  <button
+                    type="button"
+                    className={cn(iconButton, "size-7")}
+                    disabled={index === categories.length - 1}
+                    onClick={() => move(index, 1)}
+                    aria-label={`Move ${category.name} down`}
+                  >
+                    <ArrowDown className="size-4" aria-hidden />
+                  </button>
+                </div>
+                )}
+                {ADMIN_FEATURES.categoryOrder && <span className="w-6 text-sm tabular-nums text-muted">{index + 1}</span>}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold text-foreground">{category.name}</p>
+                  <p className="text-sm text-muted">{plural(category.sermonCount, "sermon")}</p>
+                </div>
+                <button type="button" className="text-sm font-medium text-foreground underline underline-offset-4 hover:text-brand-500" onClick={() => setEditing(category)}>
+                  Edit<span className="sr-only"> {category.name}</span>
                 </button>
-                <button
-                  type="button"
-                  className={cn(iconButton, "size-7")}
-                  disabled={index === categories.length - 1}
-                  onClick={() => move(index, 1)}
-                  aria-label={`Move ${category.name} down`}
-                >
-                  <ArrowDown className="size-4" aria-hidden />
-                </button>
-              </div>
-              )}
-              {ADMIN_FEATURES.categoryOrder && <span className="w-6 text-sm tabular-nums text-muted">{index + 1}</span>}
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-semibold text-foreground">{category.name}</p>
-                <p className="text-sm text-muted">{plural(category.sermonCount, "sermon")}</p>
-              </div>
-              <button type="button" className="text-sm font-medium text-foreground underline underline-offset-4 hover:text-brand-500" onClick={() => setEditing(category)}>
-                Edit<span className="sr-only"> {category.name}</span>
-              </button>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ol>
       )}
+      {categories && <PageFooter paging={paging} />}
       {editing && categories && (
-        <CategoryDialog key={editing === "new" ? "new" : editing.id} category={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />
+        <CategoryDialog
+          key={editing === "new" ? "new" : editing.id}
+          category={editing === "new" ? undefined : editing}
+          onClose={() => setEditing(null)}
+          onSaved={(saved) => paging.follow(saved.id)}
+        />
       )}
     </Card>
   );
@@ -140,6 +220,7 @@ function SpeakersCard() {
   const { data: speakers, isLoading, error, refetch } = useGetAdminSpeakersQuery();
   const [editing, setEditing] = useState<AdminSpeaker | "new" | null>(null);
   const [merging, setMerging] = useState(false);
+  const paging = usePage(speakers);
 
   return (
     <Card aria-labelledby="spk-title">
@@ -167,8 +248,15 @@ function SpeakersCard() {
         <RowSkeletons rows={3} />
       ) : (
         <ul>
-          {speakers.map((speaker) => (
-            <li key={speaker.id} className="flex items-center gap-3.5 border-b border-border px-4 py-3.5 last:border-b-0 sm:px-6">
+          {paging.rows.map((speaker) => (
+            <li
+              key={speaker.id}
+              data-row={speaker.id}
+              className={cn(
+                "flex items-center gap-3.5 border-b border-border px-4 py-3.5 transition-colors duration-700 last:border-b-0 sm:px-6",
+                paging.flashing(speaker.id) && "bg-brand-500/10"
+              )}
+            >
               {speaker.imageUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element -- a data URL or the API's storage
                 <img src={speaker.imageUrl} alt="" className="size-11 shrink-0 rounded-full object-cover" />
@@ -191,7 +279,15 @@ function SpeakersCard() {
           ))}
         </ul>
       )}
-      {editing && <SpeakerDialog key={editing === "new" ? "new" : editing.id} speaker={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />}
+      {speakers && <PageFooter paging={paging} />}
+      {editing && (
+        <SpeakerDialog
+          key={editing === "new" ? "new" : editing.id}
+          speaker={editing === "new" ? undefined : editing}
+          onClose={() => setEditing(null)}
+          onSaved={(saved) => paging.follow(saved.id)}
+        />
+      )}
       {merging && speakers && <MergeDialog speakers={speakers} onClose={() => setMerging(false)} />}
     </Card>
   );
