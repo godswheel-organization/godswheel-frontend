@@ -56,6 +56,13 @@ describe("toSermon", () => {
     expect(sermon).not.toHaveProperty("durationSeconds");
     expect(sermon).not.toHaveProperty("publishedAt");
   });
+
+  it("takes the source from the sermon, else from its speaker's affiliation", () => {
+    const speaker = { ...SUMMARY.speaker, affiliation: "Ligonier Ministries" };
+    expect(toSermon({ ...SUMMARY, speaker, source: " The Covenant Nation " } as ApiSermon).source).toBe("The Covenant Nation");
+    expect(toSermon({ ...SUMMARY, speaker, source: "" } as ApiSermon).source).toBe("Ligonier Ministries");
+    expect(toSermon({ ...SUMMARY, speaker: { ...speaker, affiliation: null }, source: null } as ApiSermon)).not.toHaveProperty("source");
+  });
 });
 
 describe("isApiId", () => {

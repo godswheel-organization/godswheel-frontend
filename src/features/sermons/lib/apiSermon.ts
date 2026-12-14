@@ -30,7 +30,7 @@ export interface ApiSermonSummary {
   id: string;
   title: string;
   slug?: string;
-  speaker: { id: string; name: string } | null;
+  speaker: { id: string; name: string; affiliation?: string | null } | null;
   categories?: CategoryRef[] | null;
   durationSeconds?: number | null;
   publishedAt?: string | null;
@@ -43,6 +43,7 @@ export interface ApiSermon extends ApiSermonSummary {
   language?: string | null;
   scriptures?: ApiScripture[] | null;
   audioUrl?: string | null;
+  source?: string | null;
 }
 
 // "Matthew 5:27-30" from its parts, when the API leaves `reference` out.
@@ -77,6 +78,8 @@ export function toSermon(api: ApiSermon | ApiSermonSummary): Sermon {
     language: text(full.language),
     description: text(full.description),
     audioUrl: text(full.audioUrl),
+    // The sermon's own source, else the ministry its speaker belongs to.
+    source: text(full.source) ?? text(api.speaker?.affiliation),
   };
   // Leave absent fields out entirely, so a summary merged over a full record never blanks it.
   return Object.fromEntries(Object.entries(sermon).filter(([, value]) => value !== undefined)) as unknown as Sermon;

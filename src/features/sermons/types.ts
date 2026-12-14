@@ -32,8 +32,9 @@ export interface Sermon {
   language?: string;
   description?: string;
   audioUrl?: string;
-  // Who published it and on what terms, shown under "Source and rights". The API doesn't send this yet.
-  source?: { name: string; rights: string };
+  // Where it comes from: the ministry or church that preached or published it (the API's `source`, else the
+  // speaker's `affiliation`). Shown as "Source" on the detail page.
+  source?: string;
 }
 
 // A speaker, from GET /speakers (live).

@@ -16,7 +16,7 @@ export const sermons: Sermon[] = [
     description:
       "A call to step out of discouragement and into the purpose God has prepared, drawn from Isaiah's promise of light after darkness.",
     scriptureRefs: ["Isaiah 60:2", "John 8:12"],
-    source: { name: "Dayspring Fellowship", rights: "Shared with permission. All rights remain with Dayspring Fellowship." },
+    source: "Dayspring Fellowship",
     publishedAt: "2026-10-26",
   },
   {
@@ -30,7 +30,7 @@ export const sermons: Sermon[] = [
     description:
       "What it means to trust God for what you cannot yet see, walking through the heroes of faith in Hebrews 11.",
     scriptureRefs: ["Hebrews 11:6", "Romans 10:17"],
-    source: { name: "New Covenant Chapel", rights: "Shared with permission. All rights remain with New Covenant Chapel." },
+    source: "New Covenant Chapel",
     publishedAt: "2026-10-19",
   },
   {
@@ -44,7 +44,7 @@ export const sermons: Sermon[] = [
     description:
       "Why the prayers of ordinary believers carry real weight, and how to pray with persistence and expectation.",
     scriptureRefs: ["Philippians 4:6", "Luke 18:1"],
-    source: { name: "Living Waters Church", rights: "Shared with permission. All rights remain with Living Waters Church." },
+    source: "Living Waters Church",
     publishedAt: "2026-10-12",
   },
   {
@@ -58,7 +58,7 @@ export const sermons: Sermon[] = [
     description:
       "Building a home that stands when storms come: hearing God's word together and putting it into practice.",
     scriptureRefs: ["Matthew 7:25", "Psalm 127:1"],
-    source: { name: "New Covenant Chapel", rights: "Shared with permission. All rights remain with New Covenant Chapel." },
+    source: "New Covenant Chapel",
     publishedAt: "2026-10-05",
   },
   {
@@ -72,7 +72,7 @@ export const sermons: Sermon[] = [
     description:
       "Encouragement for the long night: holding on in prayer when answers are slow, and trusting that joy comes in the morning.",
     scriptureRefs: ["Luke 18:1"],
-    source: { name: "Living Waters Church", rights: "Shared with permission. All rights remain with Living Waters Church." },
+    source: "Living Waters Church",
     publishedAt: "2026-09-28",
   },
   {
@@ -86,7 +86,7 @@ export const sermons: Sermon[] = [
     description:
       "Learning to recognise God's voice the way young Samuel did, and finding the courage to answer.",
     scriptureRefs: ["Jeremiah 1:5"],
-    source: { name: "Dayspring Fellowship", rights: "Shared with permission. All rights remain with Dayspring Fellowship." },
+    source: "Dayspring Fellowship",
     publishedAt: "2026-09-21",
   },
   {
@@ -100,7 +100,7 @@ export const sermons: Sermon[] = [
     description:
       "Faith that speaks to obstacles instead of about them, from Jesus' teaching on the mountain that moves.",
     scriptureRefs: ["Matthew 17:20"],
-    source: { name: "Harvest Field Mission", rights: "Shared with permission. All rights remain with Harvest Field Mission." },
+    source: "Harvest Field Mission",
     publishedAt: "2026-09-14",
   },
   {
@@ -114,7 +114,7 @@ export const sermons: Sermon[] = [
     description:
       "You are not an accident: God's plans for you are for hope and a future, even in seasons of waiting.",
     scriptureRefs: ["Ephesians 2:10", "Jeremiah 1:5"],
-    source: { name: "House of Grace Ministries", rights: "Shared with permission. All rights remain with House of Grace Ministries." },
+    source: "House of Grace Ministries",
     publishedAt: "2026-09-07",
   },
   {
@@ -128,7 +128,7 @@ export const sermons: Sermon[] = [
     description:
       "Isaiah's answer to God's question, and what it looks like to make yourself available today.",
     scriptureRefs: ["Matthew 9:37"],
-    source: { name: "Harvest Field Mission", rights: "Shared with permission. All rights remain with Harvest Field Mission." },
+    source: "Harvest Field Mission",
     publishedAt: "2026-08-31",
   },
   {
@@ -142,7 +142,7 @@ export const sermons: Sermon[] = [
     description:
       "Worship as a way of life, in spirit and in truth, not only a song on Sunday morning.",
     scriptureRefs: ["John 4:23", "Psalm 95:6"],
-    source: { name: "House of Grace Ministries", rights: "Shared with permission. All rights remain with House of Grace Ministries." },
+    source: "House of Grace Ministries",
     publishedAt: "2026-08-24",
   },
   {
@@ -156,7 +156,7 @@ export const sermons: Sermon[] = [
     description:
       "Hope as an anchor for the soul: steady footing when circumstances shift around you.",
     scriptureRefs: ["Romans 5:5"],
-    source: { name: "Dayspring Fellowship", rights: "Shared with permission. All rights remain with Dayspring Fellowship." },
+    source: "Dayspring Fellowship",
     publishedAt: "2026-08-17",
   },
   {
@@ -170,7 +170,7 @@ export const sermons: Sermon[] = [
     description:
       "Practical, prayerful wisdom for parents shaping children who walk with God for life.",
     scriptureRefs: ["Deuteronomy 6:7"],
-    source: { name: "New Covenant Chapel", rights: "Shared with permission. All rights remain with New Covenant Chapel." },
+    source: "New Covenant Chapel",
     publishedAt: "2026-08-10",
   },
 ];

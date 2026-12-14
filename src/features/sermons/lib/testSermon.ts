@@ -11,7 +11,7 @@ export function testSermon(overrides: Partial<Sermon> & Pick<Sermon, "id">): Ser
     language: "English",
     categories: mockCategories("prayer-worship"),
     description: "",
-    source: { name: "Test Ministry", rights: "" },
+    source: "Test Ministry",
     publishedAt: "2026-01-01",
     ...overrides,
   };
