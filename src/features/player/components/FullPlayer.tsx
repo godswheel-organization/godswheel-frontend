@@ -112,7 +112,7 @@ function NowPlaying({ sermon }: { sermon: Sermon }) {
       <SermonArtwork category={primaryCategory(sermon)?.slug} className="mx-auto mt-6 aspect-square w-full max-w-80 rounded-2xl" iconClassName="size-14" />
 
       <div className="mt-8 text-center">
-        <p className="text-2xl font-semibold text-foreground">{sermon.title}</p>
+        <p className="text-xl font-semibold text-foreground sm:text-2xl">{sermon.title}</p>
         <p className="mt-2 text-muted">{sermon.preacher}</p>
       </div>
 
