@@ -11,7 +11,14 @@ export type SignInFormValues = z.infer<typeof signInSchema>;
 
 // The API stores one full name, up to 120 characters: the form's two fields joined with a space.
 export const FULL_NAME_MAX = 120;
-export const toFullName = (firstName: string, lastName: string) => `${firstName.trim()} ${lastName.trim()}`;
+export const normalizePersonalName = (name: string) =>
+  name
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase()
+    .replace(/(^|[\s'-])([a-z])/g, (_match, separator: string, letter: string) => `${separator}${letter.toUpperCase()}`);
+export const toFullName = (firstName: string, lastName: string) =>
+  `${normalizePersonalName(firstName)} ${normalizePersonalName(lastName)}`;
 
 export const signUpSchema = z
   .object({

@@ -12,7 +12,7 @@ import PasswordField from "@/shared/ui/form/PasswordField";
 import TextField from "@/shared/ui/form/TextField";
 import { useSignUpMutation } from "../../api/authApi";
 import { signUpErrors, type SignUpField } from "../../lib/authErrors";
-import { signUpSchema, toFullName, type SignUpFormValues } from "../../schemas/auth.schema";
+import { normalizePersonalName, signUpSchema, toFullName, type SignUpFormValues } from "../../schemas/auth.schema";
 
 const inlineLinkClasses = "underline underline-offset-4 transition hover:text-brand-300";
 
@@ -32,6 +32,7 @@ export default function SignUpForm({ defaultValues, onSignedUp }: SignUpFormProp
     handleSubmit,
     setError,
     setFocus,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<SignUpFormValues>({
     resolver: zodResolver(signUpSchema),
@@ -73,7 +74,9 @@ export default function SignUpForm({ defaultValues, onSignedUp }: SignUpFormProp
           autoComplete="given-name"
           placeholder="First name"
           error={errors.firstName?.message}
-          {...register("firstName")}
+          {...register("firstName", {
+            onBlur: (event) => setValue("firstName", normalizePersonalName(event.target.value), { shouldDirty: true, shouldValidate: true }),
+          })}
         />
         <TextField
           id="lastName"
@@ -81,7 +84,9 @@ export default function SignUpForm({ defaultValues, onSignedUp }: SignUpFormProp
           autoComplete="family-name"
           placeholder="Last name"
           error={errors.lastName?.message}
-          {...register("lastName")}
+          {...register("lastName", {
+            onBlur: (event) => setValue("lastName", normalizePersonalName(event.target.value), { shouldDirty: true, shouldValidate: true }),
+          })}
         />
       </div>
       <TextField
