@@ -8,6 +8,9 @@ export function authErrorMessage(error: unknown, action: AuthAction): string {
 
   if (code === "network_error") return "We couldn't reach GodsWheel. Check your connection and try again.";
   if (status === 429) return "Too many attempts. Wait a few minutes, then try again.";
+  if (action === "signIn" && code === "account_deactivated") {
+    return "This account has been deactivated. Contact support for assistance.";
+  }
   if (action === "signIn" && isUnverifiedSignIn(error)) {
     return "Verify your email first: open the link we sent when you signed up, then sign in.";
   }
@@ -20,7 +23,7 @@ export function authErrorMessage(error: unknown, action: AuthAction): string {
 // The API refuses sign-in (403) until the account's email address is verified.
 export function isUnverifiedSignIn(error: unknown): boolean {
   const { status, code } = toApiError(error);
-  return status === 403 || code === "email_not_verified";
+  return code !== "account_deactivated" && (status === 403 || code === "email_not_verified");
 }
 
 // Password reset must not reveal whether an account exists: "no such account" (404) is reported as success,
