@@ -27,7 +27,7 @@ export default function SettingsScreen() {
   return (
     <Container className="py-6 md:py-10">
       <div className="mx-auto max-w-2xl">
-        <h1 className="text-2xl font-bold text-foreground md:text-3xl">Settings</h1>
+        <h1 className="text-xl font-bold text-foreground md:text-3xl">Settings</h1>
 
         {isLoading ? (
           <SettingsSkeleton />
@@ -70,7 +70,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   const id = `settings-${title.toLowerCase().replace(/\W+/g, "-")}`;
   return (
     <section aria-labelledby={id}>
-      <h2 id={id} className="text-xl font-semibold text-foreground">
+      <h2 id={id} className="text-[18px] md:text-3xl font-semibold text-foreground">
         {title}
       </h2>
       <ul className="mt-2">{children}</ul>
@@ -111,7 +111,7 @@ function PrivacySection() {
 
   return (
     <Group title="Privacy and data">
-      <li className="flex items-center justify-between gap-4 border-b border-border py-4">
+      {/* <li className="flex items-center justify-between gap-4 border-b border-border py-4">
         <label htmlFor="allow-analytics" className="text-foreground">
           Allow analytics
           <span className="mt-0.5 block text-sm text-muted">Anonymous usage stats that help us improve GodsWheel.</span>
@@ -122,7 +122,7 @@ function PrivacySection() {
           disabled={!settings}
           onChange={setAnalytics}
         />
-      </li>
+      </li> */}
       <ListRow label="Clear listening history" onClick={() => setConfirmClear(true)} />
       <ListRow label={exporting ? "Preparing your data…" : "Request a copy of my data"} onClick={downloadData} disabled={exporting} />
 
