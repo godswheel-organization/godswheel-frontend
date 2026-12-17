@@ -74,8 +74,7 @@ export const sermonsApi = createApi({
       keepUnusedDataFor: 60 * 60,
     }),
 
-    // Browse: GET /sermons a page at a time ("Load more"). The argument is the API's own query string
-    // (search, category_id, speaker_id, scripture, sort), built by sermonListParams().
+    // Browse: GET /sermons a page at a time ("Load more"). The argument includes the API's filters and shuffle flag.
     getSermons: builder.infiniteQuery<SermonPage, Record<string, string>, number>({
       infiniteQueryOptions: {
         initialPageParam: 1,

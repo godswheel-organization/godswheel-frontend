@@ -37,7 +37,11 @@ export default function BrowseSermons({ title }: BrowseSermonsProps) {
   // The API filters by category id, so a ?category= slug waits for the categories; one that isn't among them
   // matches nothing (null), without asking the API.
   const params = useMemo(
-    () => (filters.category && !categories ? undefined : sermonListParams(filters, categories ?? [])),
+    () => {
+      if (filters.category && !categories) return undefined;
+      const listParams = sermonListParams(filters, categories ?? []);
+      return listParams ? { ...listParams, shuffle: "true" } : listParams;
+    },
     [filters, categories]
   );
   const sermons = useGetSermonsInfiniteQuery(params ?? {}, { skip: !params });
