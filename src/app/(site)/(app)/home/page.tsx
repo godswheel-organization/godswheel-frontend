@@ -17,10 +17,13 @@ export const metadata: Metadata = pageMetadata({
 });
 
 export default async function HomePage() {
-  // What the admins chose (Home & Curation). Without it (the API down), the newest sermon leads and the next six follow.
-  const [categories, latest, home] = await Promise.all([getCategories(), getLatestSermons(7), getHome()]);
+  // Admin picks lead the list; recent sermons fill any remaining slots so Home always shows ten when available.
+  const [categories, latest, home] = await Promise.all([getCategories(), getLatestSermons(11), getHome()]);
   const featured = home.lead ?? latest[0];
-  const picks = home.picks.length > 0 ? home.picks : latest.filter((sermon) => sermon.id !== featured?.id).slice(0, 6);
+  const picks = [
+    ...home.picks.filter((sermon) => sermon.id !== featured?.id).slice(0, 8),
+    ...latest.filter((sermon) => sermon.id !== featured?.id && !home.picks.some((pick) => pick.id === sermon.id)),
+  ].slice(0, 8);
   // "Latest sermon" only when it is: admins can choose an older one.
   const label = featured && latest[0] && featured.id !== latest[0].id ? HOME_COPY.featuredLabel : HOME_COPY.latestLabel;
 

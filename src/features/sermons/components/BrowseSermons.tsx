@@ -100,7 +100,7 @@ export default function BrowseSermons({ title }: BrowseSermonsProps) {
           stuck && "border-border/60 shadow-[0_12px_24px_-20px_rgb(0_0_0/0.8)]"
         )}
       >
-        <h1 className="text-2xl font-bold text-foreground md:text-3xl">{title}</h1>
+        <h1 className="text-xl font-bold text-foreground md:text-3xl">{title}</h1>
 
         <div className="mt-6 flex items-center gap-3">
           <SermonSearchInput value={filters.q ?? ""} onSearch={(q) => update({ q })} />
